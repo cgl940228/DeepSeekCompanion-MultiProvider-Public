@@ -1,0 +1,20 @@
+DeepSeek Companion MultiProvider 0.5.0
+
+Installer:
+1. Run DeepSeekCompanionMultiProvider-Setup-0.5.0.exe.
+2. The default per-user installation does not require administrator rights.
+3. A desktop shortcut is optional.
+
+Portable ZIP:
+1. Extract the complete ZIP archive to a normal folder.
+2. Run DeepSeekCompanionMultiProvider.exe.
+3. Keep the _internal folder next to the executable.
+
+User data:
+- Chats, settings, and memories remain in %APPDATA%\DeepSeekCompanionMultiProvider.
+- API keys remain in Windows Credential Manager.
+- Install, update, and uninstall operations do not remove user data.
+
+Codex discussion:
+- First use signs in through the official OpenAI device-code page.
+- Codex runtime files are installed under _internal instead of being embedded in the main executable.

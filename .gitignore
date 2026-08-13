@@ -1,0 +1,26 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+build/
+dist/
+dist-installer/
+app/vendor/
+*.spec.bak
+*.log
+*.db
+settings.json
+
+# Local secrets and credentials must never enter source control.
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.pfx
+
+# Local IDE and OS metadata.
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

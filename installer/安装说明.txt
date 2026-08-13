@@ -1,0 +1,20 @@
+DeepSeek Companion MultiProvider 0.5.0
+
+安装版：
+1. 执行 DeepSeekCompanionMultiProvider-Setup-0.5.0.exe。
+2. 默认安装到目前使用者的 LocalAppData，不需要管理员权限。
+3. 可选择是否建立桌面捷径。
+
+免安装版：
+1. 将 ZIP 完整解压到一般资料夹。
+2. 执行 DeepSeekCompanionMultiProvider.exe。
+3. 不可只复制主 EXE；_internal 资料夹是程序运行所需组件。
+
+使用者资料：
+- 聊天、设定和记忆保存在 %APPDATA%\DeepSeekCompanionMultiProvider。
+- API Key 仍由 Windows Credential Manager 分平台保管。
+- 安装、升级或卸载不会主动删除这些资料。
+
+Codex 自动讨论：
+- 首次使用会通过 OpenAI 官方装置代码页面登入。
+- Codex 运行组件安装在程序的 _internal 资料夹，不再嵌入主程序 EXE。
