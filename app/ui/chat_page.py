@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.api.provider_catalog import PROVIDER_CHOICES, profile_value, provider_models
-from app.config.settings import Settings
+from app.config.settings import Settings, assistant_display_name, user_display_name
 from app.database.database import Database
 from app.services.chat_background_service import selected_background
 from app.services.image_service import is_supported_image_path
@@ -247,239 +247,152 @@ class ChatPage(QWidget):
 
         action_row = QHBoxLayout()
         action_row.setSpacing(8)
-        action_row.addStretch()
-        self.discussion_button = QPushButton("汐汐 × Codex")
-        self.discussion_button.setToolTip("开启有回合上限、可停止的只读自动讨论")
-        self.screen_button = QPushButton("讓汐汐看看")
-        clear = QPushButton("清除")
-        regen = QPushButton("重新生成")
-        self.stop_button = QPushButton("停止")
-        self.stop_button.setEnabled(False)
-        clear.clicked.connect(lambda: self.clear_conversation.emit(self.current_conversation_id))
-        regen.clicked.connect(self.regenerate.emit)
-        self.stop_button.clicked.connect(self.stop_generation.emit)
-        self.discussion_button.clicked.connect(self.auto_discussion_requested.emit)
-        self.screen_button.clicked.connect(self.screen_capture_requested.emit)
-        for button in (self.discussion_button, self.screen_button, clear, regen, self.stop_button):
-            action_row.addWidget(button)
-        layout.addLayout(action_row)
-        self.history = ChatHistoryBrowser(self.settings)
-        self.history.setObjectName("chatHistory")
-        self.history.setOpenExternalLinks(True)
-        self.history.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.history.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self.history.customContextMenuRequested.connect(self._history_menu)
-        layout.addWidget(self.history, 1)
-        self.input = MessageInput()
-        self.input.setObjectName("messageInput")
-        self.input.setPlaceholderText("輸入訊息…（Enter 傳送；也可貼上或拖入圖片）")
-        self.input.setMinimumHeight(82)
-        self.input.setMaximumHeight(150)
-        self.input.send_requested.connect(self._send)
-        self.input.image_pasted.connect(self.image_clipboard_received.emit)
-        self.input.image_paths_dropped.connect(self.image_paths_received.emit)
-        layout.addWidget(self.input)
-        send_row = QHBoxLayout()
-        send_row.setContentsMargins(2, 0, 0, 2)
-        self.status_label = QLabel("")
-        self.status_label.setObjectName("statusText")
-        self.image_button = QPushButton("读取图片")
-        self.image_button.setToolTip("选择图片；也可以把图片拖入输入框或直接 Ctrl+V 贴上")
-        self.image_button.clicked.connect(self.image_select_requested.emit)
-        self.file_button = QPushButton("读取文件")
-        self.file_button.setToolTip("选择一个文件，在本机预览并确认后交给汐汐")
-        self.file_button.clicked.connect(self.file_read_requested.emit)
-        send_row.addWidget(self.image_button)
-        send_row.addWidget(self.file_button)
-        send_row.addWidget(self.status_label)
-        send_row.addStretch()
-        self.send_button = WhaleTailButton()
-        self.send_button.clicked.connect(self._send)
-        send_row.addWidget(self.send_button)
-        layout.addLayout(send_row)
-        splitter.addWidget(main)
-        splitter.setSizes([245, 875])
+        action_row.addStretc����h��춻�q�^tself.pet_sleep_zzz.setChecked(bool(self.settings.get("desktop_pet.sleep_zzz_enabled", True)))
+        self.pet_jealous_minutes.setValue(int(self.settings.get("desktop_pet.jealous_minutes", 45)))
+        self.theme.setCurrentIndex(max(0, self.theme.findData(self.settings.get("general.theme"))))
+        self.font_size.setValue(int(self.settings.get("general.font_size")))
+        self.chat_background_enabled.setChecked(bool(self.settings.get("chat.background_enabled", True)))
+        self._refresh_chat_backgrounds()
+        selected_background = self.settings.get("chat.background_image", "xixi-home.svg")
+        self.chat_background.setCurrentIndex(max(0, self.chat_background.findData(selected_background)))
+        self.chat_background_opacity.setValue(int(self.settings.get("chat.background_opacity", 24)))
+        self.close_to_tray.setChecked(bool(self.settings.get("general.close_to_tray")))
+        self.autostart.setChecked(bool(self.settings.get("general.autostart")))
 
-    def _send(self) -> None:
-        text = self.input.toPlainText().strip()
-        if text:
-            self.input.clear()
-            self.send_message.emit(text)
-
-    def _delete_current(self) -> None:
-        if self.current_conversation_id:
-            self.delete_conversation.emit(self.current_conversation_id)
-
-    def refresh_conversations(self, select_id: int | None = None) -> None:
-        old = select_id or self.current_conversation_id
-        self.conversation_list.blockSignals(True)
-        self.conversation_list.clear()
-        selected: QListWidgetItem | None = None
-        for row in self.database.conversations():
-            item = QListWidgetItem(row["title"])
-            item.setData(Qt.ItemDataRole.UserRole, int(row["id"]))
-            self.conversation_list.addItem(item)
-            if int(row["id"]) == old:
-                selected = item
-        self.conversation_list.blockSignals(False)
-        self.conversation_list.setCurrentItem(selected or self.conversation_list.item(0))
-        self._choose_conversation(self.conversation_list.currentItem(), None)
-
-    def _choose_conversation(self, current: QListWidgetItem | None, _previous: QListWidgetItem | None) -> None:
-        if not current:
+    def save(self) -> None:
+        if not self.base_url.text().strip().startswith(("https://", "http://")):
+            QMessageBox.warning(self, "設定錯誤", "API Base URL 必須以 https:// 或 http:// 開頭。")
             return
-        self.current_conversation_id = int(current.data(Qt.ItemDataRole.UserRole))
-        self.chat_title.setText(current.text())
-        self.refresh_messages()
-        self.conversation_changed.emit(self.current_conversation_id)
+        model_id = self.selected_model_id()
+        if not model_id:
+            QMessageBox.warning(self, "設定錯誤", "模型名称不能为空。")
+            return
+        if self.random_min.value() > self.random_max.value():
+            QMessageBox.warning(self, "設定錯誤", "隨機訊息最短間隔不能大於最長間隔。")
+            return
+        try:
+            provider_id = self.current_provider_id()
+            if self.api_key.text().strip():
+                set_api_key(self.api_key.text(), provider_id)
+                self.api_key.clear()
+            values = {
+                "api.provider": provider_id,
+                "api.base_url": self.base_url.text().strip(),
+                "api.model": model_id,
+                f"api.profiles.{provider_id}.base_url": self.base_url.text().strip(),
+                f"api.profiles.{provider_id}.model": model_id,
+                "api.temperature": self.temperature.value(),
+                "api.max_tokens": self.max_tokens.value(),
+                "api.timeout": self.timeout.value(),
+                "persona.name": self.ai_name.text().strip() or "AI 伙伴",
+                "persona.user_name": self.user_name.text().strip(),
+                "persona.language": self.language.text().strip() or "繁體中文",
+                "persona.system_prompt": self.system_prompt.toPlainText().strip(),
+                "persona.proactive_prompt": self.proactive_prompt.toPlainText().strip(),
+                "proactive.enabled": self.proactive_enabled.isChecked(),
+                "proactive.idle_enabled": self.idle_enabled.isChecked(),
+                "proactive.idle_minutes": self.idle_minutes.value(),
+                "proactive.startup_enabled": self.startup_enabled.isChecked(),
+                "proactive.startup_cooldown_minutes": self.startup_cooldown.value(),
+                "proactive.random_enabled": self.random_enabled.isChecked(),
+                "proactive.random_start": self.random_start.time().toString("HH:mm"),
+                "proactive.random_end": self.random_end.time().toString("HH:mm"),
+                "proactive.random_min_minutes": self.random_min.value(),
+                "proactive.random_max_minutes": self.random_max.value(),
+                "proactive.daily_limit": self.daily_limit.value(),
+                "quiet.enabled": self.quiet_enabled.isChecked(),
+                "quiet.start": self.quiet_start.time().toString("HH:mm"),
+                "quiet.end": self.quiet_end.time().toString("HH:mm"),
+                "activity.enabled": self.activity_enabled.isChecked(),
+                "activity.include_in_chat": self.activity_chat.isChecked(),
+                "activity.share_window_titles": self.activity_titles.isChecked(),
+                "activity.sample_seconds": self.activity_sample.value(),
+                "activity.game_detection_enabled": self.activity_game_detection.isChecked(),
+                "activity.game_chat_enabled": self.activity_game_chat.isChecked(),
+                "activity.game_chat_cooldown_minutes": self.activity_game_cooldown.value(),
+                "activity.observation_enabled": self.activity_observation.isChecked(),
+                "activity.allowed_apps": self.activity_allowed_apps.text().strip(),
+                "activity.observation_interval_seconds": self.activity_observation_interval.value(),
+                "activity.retention_minutes": self.activity_retention.value(),
+                "activity.excluded_terms": self.activity_excluded_terms.toPlainText().strip(),
+                "activity.excluded_apps": self.activity_excluded_apps.text().strip(),
+                "tts.enabled": self.tts_enabled.isChecked(),
+                "tts.proactive_only": self.tts_proactive.isChecked(),
+                "tts.backend": self.tts_backend.currentData(),
+                "tts.rate": self.tts_rate.value(),
+                "tts.volume": self.tts_volume.value(),
+                "tts.voice": self.tts_voice.text().strip(),
+                "tts.voxcpm_auto_start": self.tts_voxcpm_auto_start.isChecked(),
+                "tts.voxcpm_python": self.tts_voxcpm_python.text().strip(),
+                "tts.voxcpm_url": self.tts_voxcpm_url.text().strip(),
+                "tts.voxcpm_control": self.tts_voxcpm_control.toPlainText().strip(),
+                "desktop_pet.enabled": self.pet_enabled.isChecked(),
+                "desktop_pet.wander_enabled": self.pet_wander.isChecked(),
+                "desktop_pet.ai_emotion_control": self.pet_ai_emotion.isChecked(),
+                "desktop_pet.size": self.pet_size.value(),
+                "desktop_pet.animation_speed_percent": self.pet_animation_speed.value(),
+                "desktop_pet.motion_intensity_percent": self.pet_motion_intensity.value(),
+                "desktop_pet.walk_speed_pixels": self.pet_walk_speed.value(),
+                "desktop_pet.wander_pause_seconds": self.pet_wander_pause.value(),
+                "desktop_pet.idle_action_interval_seconds": self.pet_idle_action_interval.value(),
+                "desktop_pet.sleep_zzz_enabled": self.pet_sleep_zzz.isChecked(),
+                "desktop_pet.jealous_minutes": self.pet_jealous_minutes.value(),
+                "general.theme": self.theme.currentData(),
+                "general.font_size": self.font_size.value(),
+                "chat.background_enabled": self.chat_background_enabled.isChecked(),
+                "chat.background_image": self.chat_background.currentData() or "xixi-home.svg",
+                "chat.background_opacity": self.chat_background_opacity.value(),
+                "general.close_to_tray": self.close_to_tray.isChecked(),
+                "general.autostart": self.autostart.isChecked(),
+            }
+            for action, control in self.pet_home_animation_weights.items():
+                values[f"desktop_pet.home_animation_weights.{action}"] = control.value()
+            for key, value in values.items():
+                self.settings.set(key, value, save=False)
+            self.settings.save()
+            set_autostart(self.autostart.isChecked())
+            self.key_status.setText(masked_key(provider_id))
+            self.saved.emit()
+            QMessageBox.information(self, "設定", "設定已安全儲存。")
+        except (CredentialError, OSError) as exc:
+            QMessageBox.critical(self, "無法儲存", str(exc))
 
-    def refresh_messages(self) -> None:
-        blocks: list[str] = ["<div class='chat'>"]
-        for row in self.database.messages(self.current_conversation_id):
-            is_user = row["role"] == "user"
-            content = row["content"]
-            if is_user:
-                name = "你"
-            elif row["proactive"] and content.startswith("[汐汐在家]"):
-                name = "汐汐・在家动态（无声）"
-                content = content[len("[汐汐在家]"):].lstrip()
-            elif row["proactive"] and content.startswith("[汐汐心里想]"):
-                name = "汐汐・心里想（无声）"
-                content = content[len("[汐汐心里想]"):].lstrip()
-            else:
-                name = "汐汐・主动讯息" if row["proactive"] else "汐汐"
-            safe = html.escape(content)
-            body = markdown.markdown(safe, extensions=["fenced_code", "tables", "nl2br"])
-            role = "user" if is_user else "assistant"
-            blocks.append(
-                f"<div class='{role}'><div class='meta'>{name} · {html.escape(row['created_at'][11:16])}</div>"
-                f"<div class='bubble'>{body}</div></div>"
-            )
-        blocks.append("</div>")
-        style = f"""
-        <style>
-        body {{
-          font-family: {FONTS['chat']};
-          font-size: 15px;
-          background: transparent;
-          color: {OCEAN['text']};
-          margin: 0;
-        }}
-        .chat {{ padding: 18px 16px 22px 16px; }}
-        .user, .assistant {{ margin: 18px 5px; }}
-        .user {{ margin-left: 18%; }}
-        .assistant {{ margin-right: 18%; }}
-        .meta {{
-          font-family: {FONTS['ui']};
-          color: {OCEAN['muted']}; font-size: 11px;
-          margin: 0 4px 7px 4px;
-        }}
-        .bubble {{
-          padding: 12px 16px;
-          border-radius: 12px;
-          background: {OCEAN['assistant_bubble']};
-          color: {OCEAN['text']};
-          border: 1px solid rgba(255, 255, 255, 0.10);
-          line-height: 1.58;
-        }}
-        .user .bubble {{
-          background-color: {OCEAN['user_bubble']};
-          color: {OCEAN['user_text']};
-          border: 1px solid {OCEAN['user_border']};
-          font-family: {FONTS['chat']};
-        }}
-        .user .bubble p, .user .bubble span {{ color: {OCEAN['user_text']}; }}
-        .bubble p {{ margin: 3px 0 7px 0; }}
-        .bubble p:last-child {{ margin-bottom: 3px; }}
-        pre {{
-          background: #071525; color: {OCEAN['text']};
-          border: 1px solid #244963; padding: 11px;
-          border-radius: 8px; white-space: pre-wrap;
-        }}
-        code {{ font-family: {FONTS['mono']}; }}
-        a {{ color: {OCEAN['coral']}; }}
-        </style>
-        """
-        self.history.setHtml(style + "".join(blocks))
-        self.scroll_to_latest()
+    def set_model_selection(self, model_id: str) -> None:
+        """Show a saved model without discarding compatible custom model IDs."""
+        model_id = model_id.strip()
+        index = self.model.findData(model_id)
+        if index >= 0:
+            self.model.setCurrentIndex(index)
+        else:
+            self.model.setCurrentIndex(-1)
+            self.model.setEditText(model_id)
 
-    def scroll_to_latest(self) -> None:
-        def scroll() -> None:
-            bar = self.history.verticalScrollBar()
-            bar.setValue(bar.maximum())
-
-        QTimer.singleShot(0, scroll)
-
-    def reload_background(self) -> None:
-        self.history.reload_background()
-
-    def reload_provider_selector(self) -> None:
-        current = str(self.settings.get("api.provider", "deepseek"))
-        self.provider_selector.blockSignals(True)
-        self.provider_selector.clear()
-        for label, provider_id in PROVIDER_CHOICES:
-            self.provider_selector.addItem(label, provider_id)
-        self.provider_selector.setCurrentIndex(max(0, self.provider_selector.findData(current)))
-        self.provider_selector.blockSignals(False)
-
-    def reload_model_selector(self) -> None:
-        provider_id = str(self.settings.get("api.provider", "deepseek"))
-        current = profile_value(self.settings, provider_id, "model")
-        self.model_selector.blockSignals(True)
-        self.model_selector.clear()
-        for label, model_id in provider_models(provider_id):
-            self.model_selector.addItem(label, model_id)
-        index = self.model_selector.findData(current)
+    def set_provider_selection(self, provider_id: str) -> None:
+        index = self.provider.findData(provider_id)
         if index < 0:
-            self.model_selector.addItem(f"自定义 · {current}", current)
-            index = self.model_selector.count() - 1
-        self.model_selector.setCurrentIndex(index)
-        self.model_selector.blockSignals(False)
-
-    def _provider_selected(self, index: int) -> None:
-        provider_id = str(self.provider_selector.itemData(index) or "").strip()
-        if provider_id:
-            self.provider_changed.emit(provider_id)
-
-    def _model_selected(self, index: int) -> None:
-        model_id = str(self.model_selector.itemData(index) or "").strip()
-        if model_id:
-            self.model_changed.emit(model_id)
-
-    def showEvent(self, event: object) -> None:
-        super().showEvent(event)
-        self.scroll_to_latest()
-
-    def set_busy(self, busy: bool, message: str = "") -> None:
-        self.send_button.setEnabled(not busy)
-        self.input.setEnabled(not busy)
-        self.stop_button.setEnabled(busy)
-        self.screen_button.setEnabled(not busy)
-        self.provider_selector.setEnabled(not busy)
-        self.model_selector.setEnabled(not busy)
-        self.discussion_button.setEnabled(not busy)
-        self.file_button.setEnabled(not busy)
-        self.image_button.setEnabled(not busy)
-        self.status_label.setText(message)
-
-    def _conversation_menu(self, position: object) -> None:
-        item = self.conversation_list.itemAt(position)
-        if not item:
             return
-        menu = QMenu(self)
-        remove = menu.addAction("刪除對話")
-        if menu.exec(self.conversation_list.mapToGlobal(position)) == remove:
-            self.delete_conversation.emit(int(item.data(Qt.ItemDataRole.UserRole)))
+        self.provider.blockSignals(True)
+        self.provider.setCurrentIndex(index)
+        self.provider.blockSignals(False)
+        self._load_provider_profile(provider_id)
 
-    def _history_menu(self, position: object) -> None:
-        menu = self.history.createStandardContextMenu(position)
-        menu.addSeparator()
-        copy_all = menu.addAction("複製全部純文字")
-        save_reply = menu.addAction("将最近一则汐汐回复另存为…")
-        chosen = menu.exec(self.history.mapToGlobal(position))
-        if chosen == copy_all:
-            from PySide6.QtWidgets import QApplication
+    def selected_model_id(self) -> str:
+        """Return the API identifier rather than the friendly drop-down label."""
+        if self.model.currentIndex() >= 0:
+            return str(self.model.currentData() or "").strip()
+        return self.model.currentText().strip()
 
-            QApplication.clipboard().setText(self.history.toPlainText())
-        elif chosen == save_reply:
-            self.save_reply_requested.emit()
+    def add_observation_target(self, application: str) -> None:
+        target = application.strip()
+        if not target:
+            return
+        existing = [part.strip() for part in self.activity_allowed_apps.text().replace("，", ",").split(",") if part.strip()]
+        if target.casefold() not in {part.casefold() for part in existing}:
+            existing.append(target)
+        self.activity_allowed_apps.setText(", ".join(existing))
+        self.activity_enabled.setChecked(True)
+        self.activity_observation.setChecked(True)
+        self.activity_status.setText(f"已选择 {target}；请按“储存全部设置”开始观察。")
+
+    def set_activity_status(self, message: str) -> None:
+        self.activity_status.setText(message)

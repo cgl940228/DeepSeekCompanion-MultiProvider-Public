@@ -22,7 +22,7 @@ try {
     $releaseDir = Join-Path $projectDir "dist\DeepSeekCompanionMultiProvider"
     Copy-Item -LiteralPath "installer\INSTALL.txt" -Destination $releaseDir -Force
 
-    $zipPath = Join-Path $projectDir "dist-installer\DeepSeekCompanionMultiProvider-Portable-0.5.0.zip"
+    $zipPath = Join-Path $projectDir "dist-installer\DeepSeekCompanionMultiProvider-Portable-0.5.1.zip"
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $zipPath) | Out-Null
     if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
     Compress-Archive -Path $releaseDir -DestinationPath $zipPath -CompressionLevel Optimal

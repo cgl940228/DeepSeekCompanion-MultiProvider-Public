@@ -17,7 +17,7 @@ class FilePreviewDialog(QDialog):
     def __init__(self, content: FileContent, parent=None) -> None:
         super().__init__(parent)
         self.content = content
-        self.setWindowTitle("确认交给汐汐的文件文字")
+        self.setWindowTitle("确认交给 AI 的文件文字")
         self.resize(760, 620)
         layout = QVBoxLayout(self)
 
@@ -53,7 +53,7 @@ class FilePreviewDialog(QDialog):
         form = QFormLayout()
         self.focus = QLineEdit()
         self.focus.setPlaceholderText("例如：帮我摘要、检查错误、整理待办（可留空）")
-        form.addRow("希望汐汐做什么", self.focus)
+        form.addRow("希望 AI 做什么", self.focus)
         layout.addLayout(form)
 
         buttons = QDialogButtonBox(

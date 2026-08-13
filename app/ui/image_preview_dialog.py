@@ -58,7 +58,7 @@ class ImagePreviewDialog(QDialog):
         layout.addWidget(notice)
 
         self.focus_input = QLineEdit()
-        self.focus_input.setPlaceholderText("选填：希望汐汐看什么？例如『帮我解释这个图表』")
+        self.focus_input.setPlaceholderText("选填：希望 AI 看什么？例如『帮我解释这个图表』")
         self.focus_input.setText(initial_focus)
         layout.addWidget(self.focus_input)
 

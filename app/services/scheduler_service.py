@@ -70,7 +70,7 @@ def proactive_block_reason(
     if quiet:
         return "目前為勿擾模式或固定勿擾時段。"
     if busy:
-        return "汐汐正在處理另一則訊息。"
+        return "AI 伙伴正在處理另一則訊息。"
     if daily_count >= daily_limit:
         return "今日主動訊息已達上限。"
     if random_trigger and not random_enabled:

@@ -8,7 +8,7 @@ from PySide6.QtCore import QPoint, QPointF, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QContextMenuEvent, QGuiApplication, QMouseEvent, QPainter, QPainterPath, QPen, QPixmap, QTransform, QWheelEvent
 from PySide6.QtWidgets import QLabel, QMenu, QVBoxLayout, QWidget
 
-from app.config.settings import Settings
+from app.config.settings import Settings, assistant_display_name
 from app.services.emotion_service import ACTION_STATES, HOME_ACTION_STATES, PET_STATES, infer_pet_state
 
 
@@ -87,8 +87,9 @@ class DesktopPet(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setObjectName("desktopPet")
-        self.setWindowTitle("æ±æ±æ¡Œå¯µ")
-        self.setToolTip("æ±æ± Â· æ‹–å‹•ç§»å‹•ï¼Œæ»¾è¼ªèª¿æ•´å¤§å°ï¼Œé›™æ“Šé–‹å•ŸèŠå¤©ï¼Œå³éµæŸ¥çœ‹æ›´å¤šæ“ä½œ")
+        name = assistant_display_name(settings)
+        self.setWindowTitle(f"{name}æ¡Œå¯µ")
+        self.setToolTip(f"{name} Â· æ‹–å‹•ç§»å‹•ï¼Œæ»¾è¼ªèª¿æ•´å¤§å°ï¼Œé›™æ“Šé–‹å•ŸèŠå¤©ï¼Œå³éµæŸ¥çœ‹æ›´å¤šæ“ä½œ")
         self.setStyleSheet(
             "QWidget#desktopPet { background: transparent; }"
             "QLabel#petSprite { background: transparent; border: none; padding: 0; }"
@@ -137,6 +138,9 @@ class DesktopPet(QWidget):
         return self._outfit_theme
 
     def refresh_config(self, *, show_if_enabled: bool = True) -> None:
+        name = assistant_display_name(self.settings)
+        self.setWindowTitle(f"{name}æ¡Œå¯µ")
+        self.setToolTip(f"{name} Â· æ‹–å‹•ç§»å‹•ï¼Œæ»¾è¼ªèª¿æ•´å¤§å°ï¼Œé›™æ“Šé–‹å•ŸèŠå¤©ï¼Œå³éµæŸ¥çœ‹æ›´å¤šæ“ä½œ")
         size = max(160, min(420, int(self.settings.get("desktop_pet.size", 270))))
         self.setFixedSize(size, size)
         self._load_pixmaps(size)
@@ -343,366 +347,388 @@ class DesktopPet(QWidget):
                 offset_y = -abs(math.sin(phase * 1.4)) * 4.5
                 scale = 0.92 + run_progress * 0.08
             else:
-                greet_progress = (progress - 0.52) / 0.48
-                offset_y = -abs(math.sin(greet_progress * math.pi * 2.0)) * 6.0
-                scale = 1.0 + abs(math.sin(greet_progress * math.pi)) * 0.025
+                greet_progress ß]¹âÚ$z{-®éÜj×™]\›ˆ\œÙYYˆ\œÙYš\Õ˜[Y
 
-        intensity = self._motion_intensity()
-        offset_x *= intensity
-        offset_y *= intensity
-        angle *= intensity
-        scale = 1.0 + (scale - 1.0) * intensity
+H[ÙHU[YJ
+B‚ˆYˆØY
+Ù[ŠHOˆ›Û™N‚ˆ›İšY\—ÚYHİŠÙ[‹œÙ][™ÜË™Ù]
+˜\Kœ›İšY\ˆ‹™Y\ÙYZÈŠJBˆ›İšY\—Ú[™^HÙ[‹œ›İšY\‹™š[™]J›İšY\—ÚY
+BˆÙ[‹œ›İšY\‹˜›ØÚÔÚYÛ˜[ÊYJBˆÙ[‹œ›İšY\‹œÙ]İ\œ™[[™^
+X^
+›İšY\—Ú[™^
+JBˆÙ[‹œ›İšY\‹˜›ØÚÔÚYÛ˜[Ê˜[ÙJBˆÙ[‹—ÛØYÜ›İšY\—Ü›Ùš[J›İšY\—ÚY
+BˆÙ[‹[\\˜]\™KœÙ]˜[YJ›Ø]
+Ù[‹œÙ][™ÜË™Ù]
+˜\K[\\˜]\™HŠJJBˆÙ[‹›X^İÚÙ[œËœÙ]˜[YJ[
+Ù[‹œÙ][™ÜË™Ù]
+˜\K›X^İÚÙ[œÈŠJJBˆÙ[‹[Y[İ]œÙ]˜[YJ[
+Ù[‹œÙ][™ÜË™Ù]
+˜\K[Y[İ]ŠJJBˆÙ[‹˜ZWÛ˜[YKœÙ]^
+Ù[‹œÙ][™ÜË™Ù]
+œ\œÛÛ˜K›˜[YHŠJBˆÙ[‹\Ù\—Û˜[YKœÙ]^
+Ù[‹œÙ][™ÜË™Ù]
+œ\œÛÛ˜K\Ù\—Û˜[YHŠJBˆÙ[‹›[™İXYÙKœÙ]^
+Ù[‹œÙ][™ÜË™Ù]
+œ\œÛÛ˜K›[™İXYÙHŠJBˆÙ[‹œŞ\İ[WÜ›Û\œÙ]Z[•^
+Ù[‹œÙ][™ÜË™Ù]
+œ\œÛÛ˜KœŞ\İ[WÜ›Û\ŠJBˆÙ[‹œ›ØXİ]™WÜ›Û\œÙ]Z[•^
+Ù[‹œÙ][™ÜË™Ù]
+œ\œÛÛ˜Kœ›ØXİ]™WÜ›Û\ŠJBˆÙ[‹œ›ØXİ]™WÙ[˜X›YœÙ]ÚXÚÙY
+›ÛÛ
+Ù[‹œÙ][™ÜË™Ù]
+œ›ØXİ]™K™[˜X›YŠJJBˆÙ[‹šYWÙ[˜X›YœÙ]ÚXÚÙY
+›ÛÛ
+Ù[‹œÙ][™ÜË™Ù]
+œ›ØXİ]™KšYWÙ[˜X›YŠJJBˆÙ[‹šYWÛZ[]\ËœÙ]˜[YJ[
+Ù[‹œÙ][™ÜË™Ù]
+œ›ØXİ]™KšYWÛZ[]\ÈŠJJBˆÙ[‹œİ\\Ù[˜X›YœÙ]ÚXÚÙY
+›ÛÛ
+Ù[‹œÙ][™ÜË™Ù]
+œ›ØXİ]™Kœİ\\Ù[˜X›YŠJJBˆÙ[‹œİ\\ØÛÛÛİÛ‹œÙ]˜[YJ[
+Ù[‹œÙ][™ÜË™Ù]
+œ›ØXİ]™Kœİ\\ØÛÛÛİÛ—ÛZ[]\È‹
+JJBˆÙ[‹œ˜[™ÛWÙ[˜X›YœÙ]ÚXÚÙY
+›ÛÛ
+Ù[‹œÙ][™ÜË™Ù]
+œ›ØXİ]™Kœ˜[™ÛWÙ[˜X›YŠJJBˆÙ[‹œ˜[™ÛWÜİ\œÙ][YJÙ[‹—İ[YJÙ[‹œÙ][™ÜË™Ù]
+œ›ØXİ]™Kœ˜[™ÛWÜİ\ŠJJBˆÙ[‹œ˜[™ÛWÙ[™œÙ][YJÙ[‹—İ[YJÙ[‹œÙ][™ÜË™Ù]
+œ›ØXİ]™Kœ˜[™ÛWÙ[™ŠJJBˆÙ[‹œ˜[™ÛWÛZ[‹œÙ]˜[YJ[
+Ù[‹œÙ][™ÜË™Ù]
+œ›ØXİ]™Kœ˜[™ÛWÛZ[—ÛZ[]\ÈŠJJBˆÙ[‹œ˜[™ÛWÛX^œÙ]˜[YJ[
+Ù[‹œÙ][™ÜË™Ù]
+œ›ØXİ]™Kœ˜[™ÛWÛX^ÛZ[]\ÈŠJJBˆÙ[‹™Z[WÛ[Z]œÙ]˜[YJ[
+Ù[‹œÙ][™ÜË™Ù]
+œ›ØXİ]™K™Z[WÛ[Z]ŠJJBˆÙ[‹œ]ZY]Ù[˜X›YœÙ]ÚXÚÙY
+›ÛÛ
+Ù[‹œÙ][™ÜË™Ù]
+œ]ZY]™[˜X›YŠJJBˆÙ[‹œ]ZY]Üİ\œÙ][YJÙ[‹—İ[YJÙ[‹œÙ][™ÜË™Ù]
+œ]ZY]œİ\ŠJJBˆÙ[‹œ]ZY]Ù[™œÙ][YJÙ[‹—İ[YJÙ[‹œÙ][™ÜË™Ù]
+œ]ZY]™[™ŠJJBˆÙ[‹˜Xİ]š]WÙ[˜X›YœÙ]ÚXÚÙY
+›ÛÛ
+Ù[‹œÙ][™ÜË™Ù]
+˜Xİ]š]K™[˜X›YŠJJBˆÙ[‹˜Xİ]š]WØÚ]œÙ]ÚXÚÙY
+›ÛÛ
+Ù[‹œÙ][™ÜË™Ù]
+˜Xİ]š]Kš[˜ÛYWÚ[—ØÚ]ŠJJBˆÙ[‹˜Xİ]š]Wİ]\ËœÙ]ÚXÚÙY
+›ÛÛ
+Ù[‹œÙ][™ÜË™Ù]
+˜Xİ]š]KœÚ\™WİÚ[™İ×İ]\ÈŠJJBˆÙ[‹˜Xİ]š]WÜØ[\KœÙ]˜[YJ[
+Ù[‹œÙ][™ÜË™Ù]
+˜Xİ]š]KœØ[\WÜÙXÛÛ™ÈŠJJBˆÙ[‹˜Xİ]š]WÙØ[YWÙ]Xİ[Û‹œÙ]ÚXÚÙY
+ˆ›ÛÛ
+Ù[‹œÙ][™ÜË™Ù]
+˜Xİ]š]K™Ø[YWÙ]Xİ[Û—Ù[˜X›Y‹YJJBˆ
+BˆÙ[‹˜Xİ]š]WÙØ[YWØÚ]œÙ]ÚXÚÙY
+ˆ›ÛÛ
+Ù[‹œÙ][™ÜË™Ù]
+˜Xİ]š]K™Ø[YWØÚ]Ù[˜X›Y‹YJJBˆ
+BˆÙ[‹˜Xİ]š]WÙØ[YWØÛÛÛİÛ‹œÙ]˜[YJˆ[
+Ù[‹œÙ][™ÜË™Ù]
+˜Xİ]š]K™Ø[YWØÚ]ØÛÛÛİÛ—ÛZ[]\È‹N
+JBˆ
+BˆÙ[‹˜Xİ]š]WÛØœÙ\˜][Û‹œÙ]ÚXÚÙY
+›ÛÛ
+Ù[‹œÙ][™ÜË™Ù]
+˜Xİ]š]K›ØœÙ\˜][Û—Ù[˜X›Y‹˜[ÙJJJBˆÙ[‹˜Xİ]š]WØ[İÙYØ\ËœÙ]^
+İŠÙ[‹œÙ][™ÜË™Ù]
+˜Xİ]š]K˜[İÙYØ\È‹ˆŠJJBˆÙ[‹˜Xİ]š]WÛØœÙ\˜][Û—Ú[\˜[œÙ]˜[YJˆ[
+Ù[‹œÙ][™ÜË™Ù]
+˜Xİ]š]K›ØœÙ\˜][Û—Ú[\˜[ÜÙXÛÛ™È‹Ì
+JBˆ
+BˆÙ[‹˜Xİ]š]WÜ™][[Û‹œÙ]˜[YJ[
+Ù[‹œÙ][™ÜË™Ù]
+˜Xİ]š]Kœ™][[Û—ÛZ[]\ÈŠJJBˆÙ[‹˜Xİ]š]WÙ^ÛYYİ\›\ËœÙ]Z[•^
+Ù[‹œÙ][™ÜË™Ù]
+˜Xİ]š]K™^ÛYYİ\›\ÈŠJBˆÙ[‹˜Xİ]š]WÙ^ÛYYØ\ËœÙ]^
+Ù[‹œÙ][™ÜË™Ù]
+˜Xİ]š]K™^ÛYYØ\ÈŠJBˆÙ[‹×Ù[˜X›YœÙ]ÚXÚÙY
+›ÛÛ
+Ù[‹œÙ][™ÜË™Ù]
+Ë™[˜X›YŠJJBˆÙ[‹×Ü›ØXİ]™KœÙ]ÚXÚÙY
+›ÛÛ
+Ù[‹œÙ][™ÜË™Ù]
+Ëœ›ØXİ]™WÛÛ›HŠJJBˆ˜XÚÙ[™Ú[™^HÙ[‹×Ø˜XÚÙ[™™š[™]JÙ[‹œÙ][™ÜË™Ù]
+Ë˜˜XÚÙ[™ŠJBˆÙ[‹×Ø˜XÚÙ[™œÙ]İ\œ™[[™^
+X^
+˜XÚÙ[™Ú[™^
+JBˆÙ[‹×Ü˜]KœÙ]˜[YJ[
+Ù[‹œÙ][™ÜË™Ù]
+Ëœ˜]HŠJJBˆÙ[‹×İ›Û[YKœÙ]˜[YJ›Ø]
+Ù[‹œÙ][™ÜË™Ù]
+Ë›Û[YHŠJJBˆÙ[‹×İ›ÚXÙKœÙ]^
+Ù[‹œÙ][™ÜË™Ù]
+Ë›ÚXÙHŠJBˆÙ[‹×İ›ŞÜWØ]]×Üİ\œÙ]ÚXÚÙY
+›ÛÛ
+Ù[‹œÙ][™ÜË™Ù]
+Ë›ŞÜWØ]]×Üİ\ŠJJBˆÙ[‹×İ›ŞÜWÜ]Û‹œÙ]^
+Ù[‹œÙ][™ÜË™Ù]
+Ë›ŞÜWÜ]ÛˆŠJBˆÙ[‹×İ›ŞÜWİ\›œÙ]^
+Ù[‹œÙ][™ÜË™Ù]
+Ë›ŞÜWİ\›ŠJBˆÙ[‹×İ›ŞÜWØÛÛ›ÛœÙ]Z[•^
+Ù[‹œÙ][™ÜË™Ù]
+Ë›ŞÜWØÛÛ›ÛŠJBˆÙ[‹œ]Ù[˜X›YœÙ]ÚXÚÙY
+›ÛÛ
+Ù[‹œÙ][™ÜË™Ù]
+™\ÚİÜÜ]™[˜X›Y‹YJJJBˆÙ[‹œ]İØ[™\‹œÙ]ÚXÚÙY
+›ÛÛ
+Ù[‹œÙ][™ÜË™Ù]
+™\ÚİÜÜ]Ø[™\—Ù[˜X›Y‹YJJJBˆÙ[‹œ]ØZWÙ[[İ[Û‹œÙ]ÚXÚÙY
+›ÛÛ
+Ù[‹œÙ][™ÜË™Ù]
+™\ÚİÜÜ]˜ZWÙ[[İ[Û—ØÛÛ›Û‹YJJJBˆÙ[‹œ]ÜÚ^™KœÙ]˜[YJ[
+Ù[‹œÙ][™ÜË™Ù]
+™\ÚİÜÜ]œÚ^™H‹Ì
+JJBˆÙ[‹œ]Ø[š[X][Û—ÜÜYYœÙ]˜[YJˆ[
+Ù[‹œÙ][™ÜË™Ù]
+™\ÚİÜÜ]˜[š[X][Û—ÜÜYYÜ\˜Ù[‹L
+JBˆ
+BˆÙ[‹œ]Û[İ[Û—Ú[[œÚ]KœÙ]˜[YJˆ[
+Ù[‹œÙ][™ÜË™Ù]
+™\ÚİÜÜ]›[İ[Û—Ú[[œÚ]WÜ\˜Ù[‹L
+JBˆ
+BˆÙ[‹œ]İØ[×ÜÜYYœÙ]˜[YJ[
+Ù[‹œÙ][™ÜË™Ù]
+™\ÚİÜÜ]Ø[×ÜÜYYÜ^[È‹JJJBˆÙ[‹œ]İØ[™\—Ü]\ÙKœÙ]˜[YJ[
+Ù[‹œÙ][™ÜË™Ù]
+™\ÚİÜÜ]Ø[™\—Ü]\ÙWÜÙXÛÛ™È‹
+JJBˆÙ[‹œ]ÚYWØXİ[Û—Ú[\˜[œÙ]˜[YJˆ[
+Ù[‹œÙ][™ÜË™Ù]
+™\ÚİÜÜ]šYWØXİ[Û—Ú[\˜[ÜÙXÛÛ™È‹ÌÊJBˆ
+Bˆ›ÜˆXİ[Û‹ÛÛ›Û[ˆÙ[‹œ]ÚÛYWØ[š[X][Û—İÙZYÚËš][\Ê
+N‚ˆÛÛ›ÛœÙ]˜[YJˆ[
+Ù[‹œÙ][™ÜË™Ù]
+ˆ™\ÚİÜÜ]šÛYWØ[š[X][Û—İÙZYÚËØXİ[ÛŸH‹
+JBˆ
+BˆÙ[‹œ]ÜÛY\Ş‹œÙ]ÚXÚÙY
+›ÛÛ
+Ù[‹œÙ][™ÜË™Ù]
+™\ÚİÜÜ]œÛY\Ş—Ù[˜X›Y‹YJJJBˆÙ[‹œ]Ú™X[İ\×ÛZ[]\ËœÙ]˜[YJ[
+Ù[‹œÙ][™ÜË™Ù]
+™\ÚİÜÜ]š™X[İ\×ÛZ[]\È‹JJJBˆÙ[‹[YKœÙ]İ\œ™[[™^
+X^
+Ù[‹[YK™š[™]JÙ[‹œÙ][™ÜË™Ù]
+™Ù[™\˜[[YHŠJJJBˆÙ[‹™›ÛÜÚ^™KœÙ]˜[YJ[
+Ù[‹œÙ][™ÜË™Ù]
+™Ù[™\˜[™›ÛÜÚ^™HŠJJBˆÙ[‹˜Ú]Ø˜XÚÙÜ›İ[™Ù[˜X›YœÙ]ÚXÚÙY
+›ÛÛ
+Ù[‹œÙ][™ÜË™Ù]
+˜Ú]˜˜XÚÙÜ›İ[™Ù[˜X›Y‹YJJJBˆÙ[‹—Ü™Yœ™\ÚØÚ]Ø˜XÚÙÜ›İ[™Ê
+BˆÙ[XİYØ˜XÚÙÜ›İ[™HÙ[‹œÙ][™ÜË™Ù]
+˜Ú]˜˜XÚÙÜ›İ[™Ú[XYÙH‹^KZÛYKœİ™ÈŠBˆÙ[‹˜Ú]Ø˜XÚÙÜ›İ[™œÙ]İ\œ™[[™^
+X^
+Ù[‹˜Ú]Ø˜XÚÙÜ›İ[™™š[™]JÙ[XİYØ˜XÚÙÜ›İ[™
+JJBˆÙ[‹˜Ú]Ø˜XÚÙÜ›İ[™ÛÜXÚ]KœÙ]˜[YJ[
+Ù[‹œÙ][™ÜË™Ù]
+˜Ú]˜˜XÚÙÜ›İ[™ÛÜXÚ]H‹
+JJBˆÙ[‹˜ÛÜÙWİ×İ˜^KœÙ]ÚXÚÙY
+›ÛÛ
+Ù[‹œÙ][™ÜË™Ù]
+™Ù[™\˜[˜ÛÜÙWİ×İ˜^HŠJJBˆÙ[‹˜]]Üİ\œÙ]ÚXÚÙY
+›ÛÛ
+Ù[‹œÙ][™ÜË™Ù]
+™Ù[™\˜[˜]]Üİ\ŠJJB‚ˆYˆØ]™JÙ[ŠHOˆ›Û™N‚ˆYˆ›İÙ[‹˜˜\ÙWİ\›^
 
-        size = self.width()
-        frame = QPixmap(size, size)
-        frame.fill(Qt.GlobalColor.transparent)
-        painter = QPainter(frame)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        painter.save()
-        painter.translate(size / 2 + offset_x, size / 2 + offset_y)
-        painter.rotate(angle)
-        painter.scale(scale, scale)
-        painter.translate(-size / 2, -size / 2)
-        painter.drawPixmap(QRect(0, 0, size, size), source)
-        painter.restore()
-        self._draw_action_effects(painter, action, progress, phase, intensity)
-        painter.end()
-        self.sprite.setPixmap(frame)
-        self._action_ticks += 1
+Kœİš\
 
-    @staticmethod
-    def _draw_heart(painter: QPainter, x: float, y: float, size: float, opacity: float) -> None:
-        painter.save()
-        painter.setOpacity(max(0.0, min(1.0, opacity)))
-        painter.setPen(QPen(Qt.PenStyle.NoPen))
-        painter.setBrush(QColor("#F08DA8"))
-        path = QPainterPath()
-        path.moveTo(x, y + size * 0.28)
-        path.cubicTo(x - size * 0.58, y - size * 0.08, x - size * 0.52, y - size * 0.58, x, y - size * 0.22)
-        path.cubicTo(x + size * 0.52, y - size * 0.58, x + size * 0.58, y - size * 0.08, x, y + size * 0.28)
-        painter.drawPath(path)
-        painter.restore()
+Kœİ\İÚ]
 
-    def _draw_action_effects(
-        self,
-        painter: QPainter,
-        action: str,
-        progress: float,
-        phase: float,
-        intensity: float,
-    ) -> None:
-        if intensity <= 0:
-            return
-        size = float(self.width())
-        if action == "kiss":
-            rise = progress * size * 0.16
-            fade = math.sin(math.pi * progress)
-            self._draw_heart(painter, size * 0.26, size * 0.36 - rise, size * 0.055, fade * intensity)
-            self._draw_heart(painter, size * 0.72, size * 0.31 - rise * 0.7, size * 0.042, fade * 0.82 * intensity)
-        elif action == "pat":
-            pulse = (math.sin(phase * 0.7) + 1.0) / 2.0
-            self._draw_heart(painter, size * 0.73, size * 0.27 - pulse * size * 0.025, size * 0.045, (0.45 + pulse * 0.45) * intensity)
-        elif action == "daydream":
-            painter.save()
-            painter.setPen(QPen(QColor("#CDECF7"), max(1.5, size * 0.006)))
-            painter.setBrush(QColor(205, 236, 247, 105))
-            drift = (math.sin(phase * 0.25) + 1.0) * size * 0.008
-            for index, radius in enumerate((0.017, 0.025, 0.036)):
-                bubble_size = size * radius * 2.0
-                x = size * (0.70 + index * 0.055) + drift
-                y = size * (0.32 - index * 0.065)
-                painter.drawEllipse(QRect(round(x), round(y), round(bubble_size), round(bubble_size)))
-            painter.restore()
-        elif action == "snack":
-            painter.save()
-            painter.setOpacity(0.45 + abs(math.sin(phase * 0.45)) * 0.25)
-            painter.setPen(QPen(QColor("#D9F0F8"), max(1.5, size * 0.005), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
-            for index in range(2):
-                x = size * (0.66 + index * 0.035)
-                y = size * (0.30 - index * 0.02)
-                painter.drawArc(QRect(round(x), round(y), round(size * 0.035), round(size * 0.09)), 20 * 16, 120 * 16)
-            painter.restore()
+šÎ‹ËÈ‹š‹ËÈŠJN‚ˆSY\ÜØYÙP›ŞØ\›š[™ÊÙ[‹º*+yk¦ºc+ú*©‹TH˜\ÙHT“9oázh"9.éHÎ‹ËÈ9¢%ˆ‹ËÈ:e¢úh+xà ˆŠBˆ™]\›‚ˆ[Ù[ÚYHÙ[‹œÙ[XİYÛ[Ù[ÚY
 
-    def _sleep_step(self) -> None:
-        if self._emotion != "sleepy":
-            self._sleep_timer.stop()
-            return
-        source = self._pixmaps.get("sleepy")
-        if source is None or source.isNull():
-            return
-        size = self.width()
-        _body_scale, bubble_progress = sleep_animation_state(self._sleep_ticks)
-        frame = QPixmap(size, size)
-        frame.fill(Qt.GlobalColor.transparent)
-        painter = QPainter(frame)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        painter.drawPixmap(QRect(0, 0, size, size), source)
+BˆYˆ›İ[Ù[ÚY‚ˆSY\ÜØYÙP›ŞØ\›š[™ÊÙ[‹º*+yk¦ºc+ú*©‹¹ª(yg¢ùd#yéì9.#z ïy..¹ên¸à ˆŠBˆ™]\›‚ˆYˆÙ[‹œ˜[™ÛWÛZ[‹˜[YJ
+HˆÙ[‹œ˜[™ÛWÛX^˜[YJ
+N‚ˆSY\ÜØYÙP›ŞØ\›š[™ÊÙ[‹º*+yk¦ºc+ú*©‹ºfª9ªgú*"¹ kù§ 9çëze¤úf¥9.#z ïyi)ù¥¯9§ :emúe¤úf¥8à ˆŠBˆ™]\›‚ˆN‚ˆ›İšY\—ÚYHÙ[‹˜İ\œ™[Ü›İšY\—ÚY
 
-        if self.settings.get("desktop_pet.sleep_zzz_enabled", True):
-            for index, progress in enumerate(bubble_progress):
-                fade = max(0.0, math.sin(math.pi * progress))
-                painter.setOpacity(0.82 * fade)
-                drift = math.sin((progress * math.tau) + index) * size * 0.012
-                x = size * (0.23 + progress * 0.06) + drift
-                y = size * (0.46 - progress * 0.27)
-                glyph_width = size * (0.048 + progress * 0.018)
-                glyph_height = glyph_width * 0.72
-                painter.setPen(
-                    QPen(
-                        QColor("#B8E4F6"),
-                        max(2.0, size * 0.007),
-                        Qt.PenStyle.SolidLine,
-                        Qt.PenCapStyle.RoundCap,
-                        Qt.PenJoinStyle.RoundJoin,
-                    )
-                )
-                painter.drawLine(QPointF(x, y), QPointF(x + glyph_width, y))
-                painter.drawLine(QPointF(x + glyph_width, y), QPointF(x, y + glyph_height))
-                painter.drawLine(QPointF(x, y + glyph_height), QPointF(x + glyph_width, y + glyph_height))
-        painter.end()
-        self.sprite.setPixmap(frame)
-        self._sleep_ticks += 1
+BˆYˆÙ[‹˜\WÚÙ^K^
 
-    def react_to_text(self, text: str) -> None:
-        state = infer_pet_state(text)
-        duration = 8 if state in ACTION_STATES else 20
-        self.set_expression(state, transient_seconds=duration)
+Kœİš\
 
-    def record_user_interaction(self, text: str = "", *, action: str = "wave") -> None:
-        self.settings.set("desktop_pet.last_interaction_epoch", int(time.time()))
-        state = infer_pet_state(text) if text else action
-        duration = 8 if state in ACTION_STATES else 20
-        self.set_expression(state, transient_seconds=duration)
+N‚ˆÙ]Ø\WÚÙ^JÙ[‹˜\WÚÙ^K^
 
-    def show_pet(self) -> None:
-        self.show()
-        self.raise_()
-        QTimer.singleShot(0, self._restore_or_clamp_position)
+K›İšY\—ÚY
+BˆÙ[‹˜\WÚÙ^K˜ÛX\Š
+Bˆ˜[Y\ÈHÂˆ˜\Kœ›İšY\ˆˆ›İšY\—ÚYˆ˜\K˜˜\ÙWİ\›ˆÙ[‹˜˜\ÙWİ\›^
 
-    def request_hide(self) -> None:
-        self.hide()
-        self.hidden_by_user.emit()
+Kœİš\
 
-    def reset_position(self) -> None:
-        screen = QGuiApplication.primaryScreen()
-        if screen is None:
-            return
-        area = screen.availableGeometry()
-        x = area.right() - self.width() - 24
-        y = area.bottom() - self.height() + 1
-        self.move(x, y)
-        self._walk_base_y = y
-        self.persist_position()
+Kˆ˜\K›[Ù[ˆ[Ù[ÚYˆˆ˜\Kœ›Ùš[\ËÜ›İšY\—ÚYK˜˜\ÙWİ\›ˆÙ[‹˜˜\ÙWİ\›^
 
-    def resize_pet(self, size: int) -> None:
-        size = max(160, min(420, int(size)))
-        old_center_x = self.x() + self.width() // 2
-        old_bottom = self.y() + self.height()
-        self.settings.set("desktop_pet.size", size, save=False)
-        self.settings.set("desktop_pet.last_interaction_epoch", int(time.time()), save=False)
-        self.setFixedSize(size, size)
-        self._load_pixmaps(size)
-        self.set_expression(self._emotion, transient_seconds=2)
-        self.move(old_center_x - size // 2, old_bottom - size)
-        self._walk_base_y = self.y()
-        self._clamp_to_screen()
-        self.persist_position()
+Kœİš\
 
-    def persist_position(self) -> None:
-        self.settings.set("desktop_pet.position_x", self.x(), save=False)
-        self.settings.set("desktop_pet.position_y", self._walk_base_y or self.y(), save=False)
-        self.settings.save()
+Kˆˆ˜\Kœ›Ùš[\ËÜ›İšY\—ÚYK›[Ù[ˆ[Ù[ÚYˆ˜\K[\\˜]\™HˆÙ[‹[\\˜]\™K˜[YJ
+Kˆ˜\K›X^İÚÙ[œÈˆÙ[‹›X^İÚÙ[œË˜[YJ
+Kˆ˜\K[Y[İ]ˆÙ[‹[Y[İ]˜[YJ
+Kˆœ\œÛÛ˜K›˜[YHˆÙ[‹˜ZWÛ˜[YK^
 
-    def _restore_or_clamp_position(self) -> None:
-        x = int(self.settings.get("desktop_pet.position_x", -1))
-        y = int(self.settings.get("desktop_pet.position_y", -1))
-        if x < 0 or y < 0:
-            self.reset_position()
-            return
-        self.move(x, y)
-        self._walk_base_y = y
-        self._clamp_to_screen()
+Kœİš\
 
-    def _screen_area(self):
-        screen = QGuiApplication.screenAt(self.frameGeometry().center()) or QGuiApplication.primaryScreen()
-        return screen.availableGeometry() if screen is not None else None
+HÜˆRH9/&y/-‹ˆœ\œÛÛ˜K\Ù\—Û˜[YHˆÙ[‹\Ù\—Û˜[YK^
 
-    def _clamp_to_screen(self) -> None:
-        area = self._screen_area()
-        if area is None:
-            return
-        x = max(area.left(), min(self.x(), area.right() - self.width() + 1))
-        y = max(area.top(), min(self.y(), area.bottom() - self.height() + 1))
-        self.move(x, y)
-        self._walk_base_y = y
+Kœİš\
 
-    def _wander_step(self) -> None:
-        if (
-            not self.isVisible()
-            or not self.settings.get("desktop_pet.wander_enabled", True)
-            or self._drag_offset is not None
-            or self._emotion in ACTION_STATES | {"jealous", "sleepy"}
-        ):
-            self._stop_walking()
-            return
-        if self._pause_ticks > 0:
-            self._pause_ticks -= 1
-            self._stop_walking()
-            return
-        area = self._screen_area()
-        if area is None:
-            return
-        self._walk_ticks += 1
-        walk_speed = max(1, min(8, int(self.settings.get("desktop_pet.walk_speed_pixels", 1))))
-        next_x = self.x() + self._walk_direction * walk_speed
-        left = area.left()
-        right = area.right() - self.width() + 1
-        if next_x <= left or next_x >= right:
-            self._walk_direction *= -1
-            next_x = max(left, min(next_x, right))
-            self._pause_ticks = self._configured_pause_ticks()
-        elif self._walk_ticks % self._configured_idle_action_ticks() == 0:
-            self._pause_ticks = self._configured_pause_ticks()
-            action = self._idle_actions[self._idle_action_index % len(self._idle_actions)]
-            self._idle_action_index += 1
-            self.play_action(action, transient_seconds=6)
-            return
-        self._show_walk_frame()
-        self.move(next_x, self._walk_base_y)
+Kˆœ\œÛÛ˜K›[™İXYÙHˆÙ[‹›[™İXYÙK^
 
-    def _show_walk_frame(self) -> None:
-        frames = self._walk_frames.get(self._walk_direction, [])
-        if not frames:
-            return
-        frame_index = self._walk_ticks % len(frames)
-        self.sprite.setPixmap(frames[frame_index])
-        self._walking_active = True
+Kœİš\
 
-    def _stop_walking(self) -> None:
-        if self._walking_active:
-            self.set_expression(self._emotion)
+HÜˆ¹î`zjå9.+y¥¡È‹ˆœ\œÛÛ˜KœŞ\İ[WÜ›Û\ˆÙ[‹œŞ\İ[WÜ›Û\ÔZ[•^
 
-    def _check_jealous(self) -> None:
-        if not self.settings.get("desktop_pet.enabled", True) or self._emotion == "sleepy":
-            return
-        last_interaction = int(self.settings.get("desktop_pet.last_interaction_epoch", 0) or 0)
-        minutes = max(1, int(self.settings.get("desktop_pet.jealous_minutes", 45)))
-        if last_interaction and time.time() - last_interaction >= minutes * 60:
-            self.set_expression("jealous")
+Kœİš\
 
-    def mousePressEvent(self, event: QMouseEvent) -> None:
-        if event.button() == Qt.MouseButton.LeftButton:
-            self._press_global_pos = event.globalPosition().toPoint()
-            self._drag_offset = self._press_global_pos - self.frameGeometry().topLeft()
-            event.accept()
-            return
-        super().mousePressEvent(event)
+Kˆœ\œÛÛ˜Kœ›ØXİ]™WÜ›Û\ˆÙ[‹œ›ØXİ]™WÜ›Û\ÔZ[•^
 
-    def mouseMoveEvent(self, event: QMouseEvent) -> None:
-        if self._drag_offset is not None and event.buttons() & Qt.MouseButton.LeftButton:
-            self.move(event.globalPosition().toPoint() - self._drag_offset)
-            event.accept()
-            return
-        super().mouseMoveEvent(event)
+Kœİš\
 
-    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
-        if event.button() == Qt.MouseButton.LeftButton and self._drag_offset is not None:
-            release_pos = event.globalPosition().toPoint()
-            was_click = self._press_global_pos is not None and (
-                release_pos - self._press_global_pos
-            ).manhattanLength() <= 6
-            self._drag_offset = None
-            self._press_global_pos = None
-            self._walk_base_y = self.y()
-            self._clamp_to_screen()
-            self.persist_position()
-            if was_click:
-                self.record_user_interaction(action="pat")
-            event.accept()
-            return
-        super().mouseReleaseEvent(event)
+Kˆœ›ØXİ]™K™[˜X›YˆÙ[‹œ›ØXİ]™WÙ[˜X›Yš\ĞÚXÚÙY
 
-    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.record_user_interaction(action="wave")
-            self.open_chat_requested.emit()
-            event.accept()
-            return
-        super().mouseDoubleClickEvent(event)
+Kˆœ›ØXİ]™KšYWÙ[˜X›YˆÙ[‹šYWÙ[˜X›Yš\ĞÚXÚÙY
 
-    def wheelEvent(self, event: QWheelEvent) -> None:
-        step = 20 if event.angleDelta().y() > 0 else -20
-        self.resize_pet(self.width() + step)
-        event.accept()
+Kˆœ›ØXİ]™KšYWÛZ[]\ÈˆÙ[‹šYWÛZ[]\Ë˜[YJ
+Kˆœ›ØXİ]™Kœİ\\Ù[˜X›YˆÙ[‹œİ\\Ù[˜X›Yš\ĞÚXÚÙY
 
-    def contextMenuEvent(self, event: QContextMenuEvent) -> None:
-        menu = QMenu()
-        open_chat = menu.addAction("æ‰“é–‹èˆ‡æ±æ±èŠå¤©")
-        wander = menu.addAction("æš«åœè‡ªå‹•æ•£æ­¥" if self.settings.get("desktop_pet.wander_enabled", True) else "ç¹¼çºŒè‡ªå‹•æ•£æ­¥")
-        interact_menu = menu.addMenu("å’Œæ±æ±äº’å‹•")
-        wave = interact_menu.addAction("è·Ÿå¥¹æ‰“æ‹›å‘¼")
-        praise = interact_menu.addAction("èª‡èª‡å¥¹")
-        hug = interact_menu.addAction("æŠ±æŠ±æ±æ±")
-        comfort = interact_menu.addAction("å®‰æ…°æ±æ±")
-        tease = interact_menu.addAction("é€—å¥¹ä¸€ä¸‹")
-        home_menu = menu.addMenu("å±…å®¶äº’åŠ¨")
-        pat = home_menu.addAction("æ‘¸æ‘¸æ±æ±çš„å¤´")
-        kiss = home_menu.addAction("äº²äº²æ±æ±")
-        work = home_menu.addAction("è®©å¥¹é™ªä½ å·¥ä½œ")
-        snack = home_menu.addAction("ä¸€èµ·åƒç‚¹å¿ƒ")
-        daydream = home_menu.addAction("é™ªå¥¹å‘å‘†")
-        welcome_home = home_menu.addAction("å‘Šè¯‰å¥¹ï¼šæˆ‘å›æ¥äº†")
-        size_menu = menu.addMenu("èª¿æ•´æ¡Œå¯µå¤§å°")
-        smaller = size_menu.addAction("ç¸®å° 20 px")
-        default_size = size_menu.addAction("æ¢å¾©é è¨­ 270 px")
-        larger = size_menu.addAction("æ”¾å¤§ 20 px")
-        sleep = menu.addAction("å«é†’æ±æ±" if self._emotion == "sleepy" else "è®“æ±æ±ç¡è¦º")
-        reset = menu.addAction("å›åˆ°è¢å¹•å³ä¸‹è§’")
-        menu.addSeparator()
-        hide = menu.addAction("éš±è—æ¡Œå¯µ")
-        chosen = menu.exec(event.globalPos())
-        if chosen == open_chat:
-            self.record_user_interaction()
-            self.open_chat_requested.emit()
-        elif chosen == wander:
-            enabled = not bool(self.settings.get("desktop_pet.wander_enabled", True))
-            self.settings.set("desktop_pet.wander_enabled", enabled)
-        elif chosen == wave:
-            self.record_user_interaction(action="wave")
-        elif chosen == praise:
-            self.record_user_interaction(action="cheer")
-        elif chosen == hug:
-            self.record_user_interaction(action="hug")
-        elif chosen == comfort:
-            self.record_user_interaction(action="comfort")
-        elif chosen == tease:
-            self.record_user_interaction(action="surprised")
-        elif chosen == pat:
-            self.record_user_interaction(action="pat")
-        elif chosen == kiss:
-            self.record_user_interaction(action="kiss")
-        elif chosen == work:
-            self.record_user_interaction(action="work")
-        elif chosen == snack:
-            self.record_user_interaction(action="snack")
-        elif chosen == daydream:
-            self.record_user_interaction(action="daydream")
-        elif chosen == welcome_home:
-            self.record_user_interaction(action="welcome_home")
-        elif chosen == smaller:
-            self.resize_pet(self.width() - 20)
-        elif chosen == default_size:
-            self.resize_pet(270)
-        elif chosen == larger:
-            self.resize_pet(self.width() + 20)
-        elif chosen == sleep:
-            if self._emotion == "sleepy":
-                self.record_user_interaction()
-            else:
-                self.set_expression("sleepy")
-        elif chosen == reset:
-            self.reset_position()
-        elif chosen == hide:
-            self.request_hide()
+Kˆœ›ØXİ]™Kœİ\\ØÛÛÛİÛ—ÛZ[]\ÈˆÙ[‹œİ\\ØÛÛÛİÛ‹˜[YJ
+Kˆœ›ØXİ]™Kœ˜[™ÛWÙ[˜X›YˆÙ[‹œ˜[™ÛWÙ[˜X›Yš\ĞÚXÚÙY
+
+Kˆœ›ØXİ]™Kœ˜[™ÛWÜİ\ˆÙ[‹œ˜[™ÛWÜİ\[YJ
+KÔİš[™Ê’›[HŠKˆœ›ØXİ]™Kœ˜[™ÛWÙ[™ˆÙ[‹œ˜[™ÛWÙ[™[YJ
+KÔİš[™Ê’›[HŠKˆœ›ØXİ]™Kœ˜[™ÛWÛZ[—ÛZ[]\ÈˆÙ[‹œ˜[™ÛWÛZ[‹˜[YJ
+Kˆœ›ØXİ]™Kœ˜[™ÛWÛX^ÛZ[]\ÈˆÙ[‹œ˜[™ÛWÛX^˜[YJ
+Kˆœ›ØXİ]™K™Z[WÛ[Z]ˆÙ[‹™Z[WÛ[Z]˜[YJ
+Kˆœ]ZY]™[˜X›YˆÙ[‹œ]ZY]Ù[˜X›Yš\ĞÚXÚÙY
+
+Kˆœ]ZY]œİ\ˆÙ[‹œ]ZY]Üİ\[YJ
+KÔİš[™Ê’›[HŠKˆœ]ZY]™[™ˆÙ[‹œ]ZY]Ù[™[YJ
+KÔİš[™Ê’›[HŠKˆ˜Xİ]š]K™[˜X›YˆÙ[‹˜Xİ]š]WÙ[˜X›Yš\ĞÚXÚÙY
+
+Kˆ˜Xİ]š]Kš[˜ÛYWÚ[—ØÚ]ˆÙ[‹˜Xİ]š]WØÚ]š\ĞÚXÚÙY
+
+Kˆ˜Xİ]š]KœÚ\™WİÚ[™İ×İ]\ÈˆÙ[‹˜Xİ]š]Wİ]\Ëš\ĞÚXÚÙY
+
+Kˆ˜Xİ]š]KœØ[\WÜÙXÛÛ™ÈˆÙ[‹˜Xİ]š]WÜØ[\K˜[YJ
+Kˆ˜Xİ]š]K™Ø[YWÙ]Xİ[Û—Ù[˜X›YˆÙ[‹˜Xİ]š]WÙØ[YWÙ]Xİ[Û‹š\ĞÚXÚÙY
+
+Kˆ˜Xİ]š]K™Ø[YWØÚ]Ù[˜X›YˆÙ[‹˜Xİ]š]WÙØ[YWØÚ]š\ĞÚXÚÙY
+
+Kˆ˜Xİ]š]K™Ø[YWØÚ]ØÛÛÛİÛ—ÛZ[]\ÈˆÙ[‹˜Xİ]š]WÙØ[YWØÛÛÛİÛ‹˜[YJ
+Kˆ˜Xİ]š]K›ØœÙ\˜][Û—Ù[˜X›YˆÙ[‹˜Xİ]š]WÛØœÙ\˜][Û‹š\ĞÚXÚÙY
+
+Kˆ˜Xİ]š]K˜[İÙYØ\ÈˆÙ[‹˜Xİ]š]WØ[İÙYØ\Ë^
+
+Kœİš\
+
+Kˆ˜Xİ]š]K›ØœÙ\˜][Û—Ú[\˜[ÜÙXÛÛ™ÈˆÙ[‹˜Xİ]š]WÛØœÙ\˜][Û—Ú[\˜[˜[YJ
+Kˆ˜Xİ]š]Kœ™][[Û—ÛZ[]\ÈˆÙ[‹˜Xİ]š]WÜ™][[Û‹˜[YJ
+Kˆ˜Xİ]š]K™^ÛYYİ\›\ÈˆÙ[‹˜Xİ]š]WÙ^ÛYYİ\›\ËÔZ[•^
+
+Kœİš\
+
+Kˆ˜Xİ]š]K™^ÛYYØ\ÈˆÙ[‹˜Xİ]š]WÙ^ÛYYØ\Ë^
+
+Kœİš\
+
+KˆË™[˜X›YˆÙ[‹×Ù[˜X›Yš\ĞÚXÚÙY
+
+KˆËœ›ØXİ]™WÛÛ›HˆÙ[‹×Ü›ØXİ]™Kš\ĞÚXÚÙY
+
+KˆË˜˜XÚÙ[™ˆÙ[‹×Ø˜XÚÙ[™˜İ\œ™[]J
+KˆËœ˜]HˆÙ[‹×Ü˜]K˜[YJ
+KˆË›Û[YHˆÙ[‹×İ›Û[YK˜[YJ
+KˆË›ÚXÙHˆÙ[‹×İ›ÚXÙK^
+
+Kœİš\
+
+KˆË›ŞÜWØ]]×Üİ\ˆÙ[‹×İ›ŞÜWØ]]×Üİ\š\ĞÚXÚÙY
+
+KˆË›ŞÜWÜ]ÛˆˆÙ[‹×İ›ŞÜWÜ]Û‹^
+
+Kœİš\
+
+KˆË›ŞÜWİ\›ˆÙ[‹×İ›ŞÜWİ\›^
+
+Kœİš\
+
+KˆË›ŞÜWØÛÛ›ÛˆÙ[‹×İ›ŞÜWØÛÛ›ÛÔZ[•^
+
+Kœİš\
+
+Kˆ™\ÚİÜÜ]™[˜X›YˆÙ[‹œ]Ù[˜X›Yš\ĞÚXÚÙY
+
+Kˆ™\ÚİÜÜ]Ø[™\—Ù[˜X›YˆÙ[‹œ]İØ[™\‹š\ĞÚXÚÙY
+
+Kˆ™\ÚİÜÜ]˜ZWÙ[[İ[Û—ØÛÛ›ÛˆÙ[‹œ]ØZWÙ[[İ[Û‹š\ĞÚXÚÙY
+
+Kˆ™\ÚİÜÜ]œÚ^™HˆÙ[‹œ]ÜÚ^™K˜[YJ
+Kˆ™\ÚİÜÜ]˜[š[X][Û—ÜÜYYÜ\˜Ù[ˆÙ[‹œ]Ø[š[X][Û—ÜÜYY˜[YJ
+Kˆ™\ÚİÜÜ]›[İ[Û—Ú[[œÚ]WÜ\˜Ù[ˆÙ[‹œ]Û[İ[Û—Ú[[œÚ]K˜[YJ
+Kˆ™\ÚİÜÜ]Ø[×ÜÜYYÜ^[ÈˆÙ[‹œ]İØ[×ÜÜYY˜[YJ
+Kˆ™\ÚİÜÜ]Ø[™\—Ü]\ÙWÜÙXÛÛ™ÈˆÙ[‹œ]İØ[™\—Ü]\ÙK˜[YJ
+Kˆ™\ÚİÜÜ]šYWØXİ[Û—Ú[\˜[ÜÙXÛÛ™ÈˆÙ[‹œ]ÚYWØXİ[Û—Ú[\˜[˜[YJ
+Kˆ™\ÚİÜÜ]œÛY\Ş—Ù[˜X›YˆÙ[‹œ]ÜÛY\Ş‹š\ĞÚXÚÙY
+
+Kˆ™\ÚİÜÜ]š™X[İ\×ÛZ[]\ÈˆÙ[‹œ]Ú™X[İ\×ÛZ[]\Ë˜[YJ
+Kˆ™Ù[™\˜[[YHˆÙ[‹[YK˜İ\œ™[]J
+Kˆ™Ù[™\˜[™›ÛÜÚ^™HˆÙ[‹™›ÛÜÚ^™K˜[YJ
+Kˆ˜Ú]˜˜XÚÙÜ›İ[™Ù[˜X›YˆÙ[‹˜Ú]Ø˜XÚÙÜ›İ[™Ù[˜X›Yš\ĞÚXÚÙY
+
+Kˆ˜Ú]˜˜XÚÙÜ›İ[™Ú[XYÙHˆÙ[‹˜Ú]Ø˜XÚÙÜ›İ[™˜İ\œ™[]J
+HÜˆ^KZÛYKœİ™È‹ˆ˜Ú]˜˜XÚÙÜ›İ[™ÛÜXÚ]HˆÙ[‹˜Ú]Ø˜XÚÙÜ›İ[™ÛÜXÚ]K˜[YJ
+Kˆ™Ù[™\˜[˜ÛÜÙWİ×İ˜^HˆÙ[‹˜ÛÜÙWİ×İ˜^Kš\ĞÚXÚÙY
+
+Kˆ™Ù[™\˜[˜]]Üİ\ˆÙ[‹˜]]Üİ\š\ĞÚXÚÙY
+
+KˆBˆ›ÜˆXİ[Û‹ÛÛ›Û[ˆÙ[‹œ]ÚÛYWØ[š[X][Û—İÙZYÚËš][\Ê
+N‚ˆ˜[Y\ÖÙˆ™\ÚİÜÜ]šÛYWØ[š[X][Û—İÙZYÚËØXİ[ÛŸH—HHÛÛ›Û˜[YJ
+Bˆ›ÜˆÙ^K˜[YH[ˆ˜[Y\Ëš][\Ê
+N‚ˆÙ[‹œÙ][™ÜËœÙ]
+Ù^K˜[YKØ]™OQ˜[ÙJBˆÙ[‹œÙ][™ÜËœØ]™J
+BˆÙ]Ø]]Üİ\
+Ù[‹˜]]Üİ\š\ĞÚXÚÙY
+
+JBˆÙ[‹šÙ^WÜİ]\ËœÙ]^
+X\ÚÙYÚÙ^J›İšY\—ÚY
+JBˆÙ[‹œØ]™Y™[Z]
+
+BˆSY\ÜØYÙP›Şš[™›Ü›X][ÛŠÙ[‹º*+yk¦ˆ‹º*+yk¦¹mì¹k¢yaj9a,¹kf8à ˆŠBˆ^Ù\
+Ü™Y[X[\œ›Ü‹ÔÑ\œ›ÜŠH\È^Î‚ˆSY\ÜØYÙP›Ş˜Üš]XØ[
+Ù[‹¹á(y¬åya,¹kf‹İŠ^ÊJB‚ˆYˆÙ]Û[Ù[ÜÙ[Xİ[ÛŠÙ[‹[Ù[ÚYˆİŠHOˆ›Û™N‚ˆˆˆ”ÚİÈHØ]™Y[Ù[Ú]İ]\ØØ\™[™ÈÛÛ\]X›Hİ\İÛH[Ù[QËˆˆˆ‚ˆ[Ù[ÚYH[Ù[ÚYœİš\
+
+Bˆ[™^HÙ[‹›[Ù[™š[™]J[Ù[ÚY
+BˆYˆ[™^H‚ˆÙ[‹›[Ù[œÙ]İ\œ™[[™^
+[™^
+Bˆ[ÙN‚ˆÙ[‹›[Ù[œÙ]İ\œ™[[™^
+LJBˆÙ[‹›[Ù[œÙ]Y]^
+[Ù[ÚY
+B‚ˆYˆÙ]Ü›İšY\—ÜÙ[Xİ[ÛŠÙ[‹›İšY\—ÚYˆİŠHOˆ›Û™N‚ˆ[™^HÙ[‹œ›İšY\‹™š[™]J›İšY\—ÚY
+BˆYˆ[™^‚ˆ™]\›‚ˆÙ[‹œ›İšY\‹˜›ØÚÔÚYÛ˜[ÊYJBˆÙ[‹œ›İšY\‹œÙ]İ\œ™[[™^
+[™^
+BˆÙ[‹œ›İšY\‹˜›ØÚÔÚYÛ˜[Ê˜[ÙJBˆÙ[‹—ÛØYÜ›İšY\—Ü›Ùš[J›İšY\—ÚY
+B‚ˆYˆÙ[XİYÛ[Ù[ÚY
+Ù[ŠHOˆİ‚ˆˆˆ”™]\›ˆHTHY[YšY\ˆ˜]\ˆ[ˆHœšY[™H›ÜYİÛˆX™[ˆˆˆ‚ˆYˆÙ[‹›[Ù[˜İ\œ™[[™^
+
+HH‚ˆ™]\›ˆİŠÙ[‹›[Ù[˜İ\œ™[]J
+HÜˆˆŠKœİš\
+
+Bˆ™]\›ˆÙ[‹›[Ù[˜İ\œ™[^
+
+Kœİš\
+
+B‚ˆYˆYÛØœÙ\˜][Û—İ\™Ù]
+Ù[‹\XØ][ÛˆİŠHOˆ›Û™N‚ˆ\™Ù]H\XØ][Û‹œİš\
+
+BˆYˆ›İ\™Ù]‚ˆ™]\›‚ˆ^\İ[™ÈHÜ\œİš\
+
+H›Üˆ\[ˆÙ[‹˜Xİ]š]WØ[İÙYØ\Ë^
+
+Kœ™\XÙJ»ï#‹‹ŠKœÜ]
+‹ŠHYˆ\œİš\
+
+WBˆYˆ\™Ù]˜Ø\ÙY›Û
+
+H›İ[ˆÜ\˜Ø\ÙY›Û
+
+H›Üˆ\[ˆ^\İ[™ßN‚ˆ^\İ[™Ë˜\[™
+\™Ù]
+BˆÙ[‹˜Xİ]š]WØ[İÙYØ\ËœÙ]^
+‹‹š›Ú[Š^\İ[™ÊJBˆÙ[‹˜Xİ]š]WÙ[˜X›YœÙ]ÚXÚÙY
+YJBˆÙ[‹˜Xİ]š]WÛØœÙ\˜][Û‹œÙ]ÚXÚÙY
+YJBˆÙ[‹˜Xİ]š]WÜİ]\ËœÙ]^
+ˆ¹mìº`"y¢êHİ\™Ù]{ï&ú+íù£"x '9`ª9kf9aj:`ê:+¯¹ïk¸ 'yo 9iâú)à¹kçøà ˆŠB‚ˆYˆÙ]ØXİ]š]WÜİ]\ÊÙ[‹Y\ÜØYÙNˆİŠHOˆ›Û™N‚ˆÙ[‹˜Xİ]š]WÜİ]\ËœÙ]^
+Y\ÜØYÙJB

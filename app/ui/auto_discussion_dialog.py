@@ -21,14 +21,14 @@ class AutoDiscussionDialog(QDialog):
     login_requested = Signal()
     start_requested = Signal(str, str, int)
 
-    def __init__(self, parent: object | None = None) -> None:
+    def __init__(self, assistant_name: str = "AI 伙伴", user_name: str = "使用者", parent: object | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("汐汐 × Codex 自动讨论")
+        self.setWindowTitle(f"{assistant_name} × Codex 自动讨论")
         self.resize(620, 430)
         self.setModal(False)
 
         layout = QVBoxLayout(self)
-        title = QLabel("让汐汐和 Codex 轮流讨论")
+        title = QLabel(f"让{assistant_name}和 Codex 轮流讨论")
         title.setObjectName("sectionTitle")
         layout.addWidget(title)
         note = QLabel(
@@ -40,7 +40,7 @@ class AutoDiscussionDialog(QDialog):
 
         layout.addWidget(QLabel("讨论主题"))
         self.topic = QTextEdit()
-        self.topic.setPlaceholderText("例如：帮仓露讨论一套不会打扰工作的桌面整理方式")
+        self.topic.setPlaceholderText(f"例如：帮{user_name}讨论一套不会打扰工作的桌面整理方式")
         self.topic.setMaximumHeight(130)
         layout.addWidget(self.topic)
 
@@ -56,7 +56,7 @@ class AutoDiscussionDialog(QDialog):
         self.rounds = QSpinBox()
         self.rounds.setRange(1, 10)
         self.rounds.setValue(3)
-        self.rounds.setToolTip("每回合包含汐汐一次、Codex 一次")
+        self.rounds.setToolTip(f"每回合包含{assistant_name}一次、Codex 一次")
         options.addWidget(self.rounds)
         layout.addLayout(options)
 

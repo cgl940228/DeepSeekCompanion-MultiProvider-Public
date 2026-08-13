@@ -1,7 +1,7 @@
-DeepSeek Companion MultiProvider 0.5.0
+DeepSeek Companion MultiProvider 0.5.1
 
 Installer:
-1. Run DeepSeekCompanionMultiProvider-Setup-0.5.0.exe.
+1. Run DeepSeekCompanionMultiProvider-Setup-0.5.1.exe.
 2. The default per-user installation does not require administrator rights.
 3. A desktop shortcut is optional.
 
@@ -14,6 +14,11 @@ User data:
 - Chats, settings, and memories remain in %APPDATA%\DeepSeekCompanionMultiProvider.
 - API keys remain in Windows Credential Manager.
 - Install, update, and uninstall operations do not remove user data.
+
+Persona:
+- Fresh installs start with a blank custom persona and no personal user name.
+- Set the AI name, user display name, and prompts under Settings > Persona.
+- Home activity and inner-monologue entries remain silent.
 
 Codex discussion:
 - First use signs in through the official OpenAI device-code page.

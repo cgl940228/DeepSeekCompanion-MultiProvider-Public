@@ -17,11 +17,16 @@ import pyttsx3
 import winsound
 from PySide6.QtCore import QObject, Signal
 
-from app.config.settings import Settings, app_data_dir
+from app.config.settings import Settings, app_data_dir, assistant_display_name
 
 
 LOGGER = logging.getLogger(__name__)
-NON_SPOKEN_PREFIXES = ("[汐汐在家]", "[汐汐心里想]")
+NON_SPOKEN_PREFIXES = (
+    "[在家动态]",
+    "[内心独白]",
+    "[汐汐在家]",
+    "[汐汐心里想]",
+)
 
 EMOTION_CONTROL = {
     "pat": "被摸頭後有點害羞又開心，聲音柔軟親近",
@@ -142,7 +147,7 @@ class TTSService(QObject):
             raise RuntimeError(f"找不到 VoxCPM 桥接程式：{bridge}")
         reference_audio = self._reference_audio_path()
         if not reference_audio.is_file():
-            raise RuntimeError(f"找不到汐汐的参考音讯：{reference_audio}")
+            raise RuntimeError(f"找不到{assistant_display_name(self.settings)}的参考音讯：{reference_audio}")
         match = re.search(r":(\d+)$", self._server_url())
         port = match.group(1) if match else "8766"
         process_env = os.environ.copy()
@@ -210,71 +215,225 @@ class TTSService(QObject):
         return adjusted
 
     def _speak_voxcpm(self, text: str, volume: float, emotion: str) -> None:
-        self.status.emit("正在启动 VoxCPM…" if not self._server_ready() else "汐汐正在配音…")
+        name = assistant_display_name(self.settings)
+        self.status.emit("正在启动 VoxCPM…" if not self._server_ready() else f"{name}正在配音…")
         self._ensure_voxcpm_server()
-        self.status.emit("汐汐正在載入聲音模型並配音…第一次會比較久")
+        self.status.emit(f"{name}正在載入聲音模型並配音…第一次會比較久")
         base_control = str(self.settings.get("tts.voxcpm_control")).strip()
-        clone_enabled = self._reference_audio_path().is_file()
-        response = httpx.post(
-            f"{self._server_url()}/v1/audio/speech",
-            json={
-                "input": text,
-                "control": request_voice_control(base_control, emotion, clone_enabled),
-                "cfg_value": 2.0,
-                "inference_timesteps": 10,
-            },
-            timeout=httpx.Timeout(900.0, connect=5.0),
-        )
-        response.raise_for_status()
-        winsound.PlaySound(None, winsound.SND_PURGE)
-        if self._last_audio_path:
-            self._last_audio_path.unlink(missing_ok=True)
-        self._last_audio_path = self._save_audio(response.content, max(0.0, min(1.0, volume)))
-        winsound.PlaySound(str(self._last_audio_path), winsound.SND_FILENAME | winsound.SND_ASYNC)
-        self.status.emit("汐汐已完成配音")
+        clone_enabled = self._reference_audio_path-{�m��G����ƭy�.width() - 24
+        y = area.bottom() - self.height() + 1
+        self.move(x, y)
+        self._walk_base_y = y
+        self.persist_position()
 
-    def _speak_sapi(self, text: str, rate: int, volume: float, voice: str) -> None:
-        engine = self._get_engine()
-        engine.setProperty("rate", rate)
-        engine.setProperty("volume", max(0.0, min(1.0, volume)))
-        if voice:
-            engine.setProperty("voice", voice)
-        engine.say(text)
-        engine.runAndWait()
+    def resize_pet(self, size: int) -> None:
+        size = max(160, min(420, int(size)))
+        old_center_x = self.x() + self.width() // 2
+        old_bottom = self.y() + self.height()
+        self.settings.set("desktop_pet.size", size, save=False)
+        self.settings.set("desktop_pet.last_interaction_epoch", int(time.time()), save=False)
+        self.setFixedSize(size, size)
+        self._load_pixmaps(size)
+        self.set_expression(self._emotion, transient_seconds=2)
+        self.move(old_center_x - size // 2, old_bottom - size)
+        self._walk_base_y = self.y()
+        self._clamp_to_screen()
+        self.persist_position()
 
-    def speak(self, text: str, emotion: str = "neutral") -> None:
-        if not should_speak_text(text):
-            self.status.emit("在家动态与内心独白不会朗读")
+    def persist_position(self) -> None:
+        self.settings.set("desktop_pet.position_x", self.x(), save=False)
+        self.settings.set("desktop_pet.position_y", self._walk_base_y or self.y(), save=False)
+        self.settings.save()
+
+    def _restore_or_clamp_position(self) -> None:
+        x = int(self.settings.get("desktop_pet.position_x", -1))
+        y = int(self.settings.get("desktop_pet.position_y", -1))
+        if x < 0 or y < 0:
+            self.reset_position()
             return
+        self.move(x, y)
+        self._walk_base_y = y
+        self._clamp_to_screen()
 
-        def run() -> None:
-            try:
-                with self._lock:
-                    spoken_text = clean_spoken_text(text)
-                    if not spoken_text:
-                        self.status.emit("回复只有动作描述，已跳过朗读")
-                        return
-                    rate = int(self.settings.get("tts.rate"))
-                    volume = float(self.settings.get("tts.volume"))
-                    voice = str(self.settings.get("tts.voice"))
-                    if self.settings.get("tts.backend") == "voxcpm":
-                        self._speak_voxcpm(spoken_text, volume, emotion)
-                    else:
-                        self._speak_sapi(spoken_text, rate, volume, voice)
-            except Exception as exc:
-                LOGGER.exception("TTS failed")
-                self.error.emit(f"语音生成失败：{exc}")
+    def _screen_area(self):
+        screen = QGuiApplication.screenAt(self.frameGeometry().center()) or QGuiApplication.primaryScreen()
+        return screen.availableGeometry() if screen is not None else None
 
-        threading.Thread(target=run, name="companion-tts", daemon=True).start()
+    def _clamp_to_screen(self) -> None:
+        area = self._screen_area()
+        if area is None:
+            return
+        x = max(area.left(), min(self.x(), area.right() - self.width() + 1))
+        y = max(area.top(), min(self.y(), area.bottom() - self.height() + 1))
+        self.move(x, y)
+        self._walk_base_y = y
 
-    def stop(self) -> None:
-        winsound.PlaySound(None, winsound.SND_PURGE)
-        if self._engine:
-            self._engine.stop()
+    def _wander_step(self) -> None:
+        if (
+            not self.isVisible()
+            or not self.settings.get("desktop_pet.wander_enabled", True)
+            or self._drag_offset is not None
+            or self._emotion in ACTION_STATES | {"jealous", "sleepy"}
+        ):
+            self._stop_walking()
+            return
+        if self._pause_ticks > 0:
+            self._pause_ticks -= 1
+            self._stop_walking()
+            return
+        area = self._screen_area()
+        if area is None:
+            return
+        self._walk_ticks += 1
+        walk_speed = max(1, min(8, int(self.settings.get("desktop_pet.walk_speed_pixels", 1))))
+        next_x = self.x() + self._walk_direction * walk_speed
+        left = area.left()
+        right = area.right() - self.width() + 1
+        if next_x <= left or next_x >= right:
+            self._walk_direction *= -1
+            next_x = max(left, min(next_x, right))
+            self._pause_ticks = self._configured_pause_ticks()
+        elif self._walk_ticks % self._configured_idle_action_ticks() == 0:
+            self._pause_ticks = self._configured_pause_ticks()
+            action = self._idle_actions[self._idle_action_index % len(self._idle_actions)]
+            self._idle_action_index += 1
+            self.play_action(action, transient_seconds=6)
+            return
+        self._show_walk_frame()
+        self.move(next_x, self._walk_base_y)
 
-    def shutdown(self) -> None:
-        self.stop()
-        if self._server_process and self._server_process.poll() is None:
-            self._server_process.terminate()
-        if self._last_audio_path:
-            self._last_audio_path.unlink(missing_ok=True)
+    def _show_walk_frame(self) -> None:
+        frames = self._walk_frames.get(self._walk_direction, [])
+        if not frames:
+            return
+        frame_index = self._walk_ticks % len(frames)
+        self.sprite.setPixmap(frames[frame_index])
+        self._walking_active = True
+
+    def _stop_walking(self) -> None:
+        if self._walking_active:
+            self.set_expression(self._emotion)
+
+    def _check_jealous(self) -> None:
+        if not self.settings.get("desktop_pet.enabled", True) or self._emotion == "sleepy":
+            return
+        last_interaction = int(self.settings.get("desktop_pet.last_interaction_epoch", 0) or 0)
+        minutes = max(1, int(self.settings.get("desktop_pet.jealous_minutes", 45)))
+        if last_interaction and time.time() - last_interaction >= minutes * 60:
+            self.set_expression("jealous")
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._press_global_pos = event.globalPosition().toPoint()
+            self._drag_offset = self._press_global_pos - self.frameGeometry().topLeft()
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if self._drag_offset is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            self.move(event.globalPosition().toPoint() - self._drag_offset)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton and self._drag_offset is not None:
+            release_pos = event.globalPosition().toPoint()
+            was_click = self._press_global_pos is not None and (
+                release_pos - self._press_global_pos
+            ).manhattanLength() <= 6
+            self._drag_offset = None
+            self._press_global_pos = None
+            self._walk_base_y = self.y()
+            self._clamp_to_screen()
+            self.persist_position()
+            if was_click:
+                self.record_user_interaction(action="pat")
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.record_user_interaction(action="wave")
+            self.open_chat_requested.emit()
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
+
+    def wheelEvent(self, event: QWheelEvent) -> None:
+        step = 20 if event.angleDelta().y() > 0 else -20
+        self.resize_pet(self.width() + step)
+        event.accept()
+
+    def contextMenuEvent(self, event: QContextMenuEvent) -> None:
+        name = assistant_display_name(self.settings)
+        menu = QMenu()
+        open_chat = menu.addAction(f"打開與{name}聊天")
+        wander = menu.addAction("暫停自動散步" if self.settings.get("desktop_pet.wander_enabled", True) else "繼續自動散步")
+        interact_menu = menu.addMenu(f"和{name}互動")
+        wave = interact_menu.addAction("跟她打招呼")
+        praise = interact_menu.addAction("誇誇她")
+        hug = interact_menu.addAction(f"抱抱{name}")
+        comfort = interact_menu.addAction(f"安慰{name}")
+        tease = interact_menu.addAction("逗她一下")
+        home_menu = menu.addMenu("居家互动")
+        pat = home_menu.addAction(f"摸摸{name}的头")
+        kiss = home_menu.addAction(f"亲亲{name}")
+        work = home_menu.addAction("让她陪你工作")
+        snack = home_menu.addAction("一起吃点心")
+        daydream = home_menu.addAction("陪她发呆")
+        welcome_home = home_menu.addAction("告诉她：我回来了")
+        size_menu = menu.addMenu("調整桌寵大小")
+        smaller = size_menu.addAction("縮小 20 px")
+        default_size = size_menu.addAction("恢復預設 270 px")
+        larger = size_menu.addAction("放大 20 px")
+        sleep = menu.addAction(f"叫醒{name}" if self._emotion == "sleepy" else f"讓{name}睡覺")
+        reset = menu.addAction("回到螢幕右下角")
+        menu.addSeparator()
+        hide = menu.addAction("隱藏桌寵")
+        chosen = menu.exec(event.globalPos())
+        if chosen == open_chat:
+            self.record_user_interaction()
+            self.open_chat_requested.emit()
+        elif chosen == wander:
+            enabled = not bool(self.settings.get("desktop_pet.wander_enabled", True))
+            self.settings.set("desktop_pet.wander_enabled", enabled)
+        elif chosen == wave:
+            self.record_user_interaction(action="wave")
+        elif chosen == praise:
+            self.record_user_interaction(action="cheer")
+        elif chosen == hug:
+            self.record_user_interaction(action="hug")
+        elif chosen == comfort:
+            self.record_user_interaction(action="comfort")
+        elif chosen == tease:
+            self.record_user_interaction(action="surprised")
+        elif chosen == pat:
+            self.record_user_interaction(action="pat")
+        elif chosen == kiss:
+            self.record_user_interaction(action="kiss")
+        elif chosen == work:
+            self.record_user_interaction(action="work")
+        elif chosen == snack:
+            self.record_user_interaction(action="snack")
+        elif chosen == daydream:
+            self.record_user_interaction(action="daydream")
+        elif chosen == welcome_home:
+            self.record_user_interaction(action="welcome_home")
+        elif chosen == smaller:
+            self.resize_pet(self.width() - 20)
+        elif chosen == default_size:
+            self.resize_pet(270)
+        elif chosen == larger:
+            self.resize_pet(self.width() + 20)
+        elif chosen == sleep:
+            if self._emotion == "sleepy":
+                self.record_user_interaction()
+            else:
+                self.set_expression("sleepy")
+        elif chosen == reset:
+            self.reset_position()
+        elif chosen == hide:
+            self.request_hide()

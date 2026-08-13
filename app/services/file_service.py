@@ -78,13 +78,13 @@ class FileService:
             raise FileReadError("找不到所选文件，或它已经被移动。")
         suffix = path.suffix.lower()
         if path.name.casefold() in BLOCKED_NAMES or suffix in BLOCKED_EXTENSIONS:
-            raise FileReadError("为保护账号与密钥，汐汐不会读取凭证、私钥或密码库文件。")
+            raise FileReadError("为保护账号与密钥，AI 不会读取凭证、私钥或密码库文件。")
         if suffix not in SUPPORTED_EXTENSIONS:
             raise FileReadError(f"暂不支持 {suffix or '无扩展名'} 文件。")
         size = path.stat().st_size
         if size > self.max_file_bytes:
             limit_mb = self.max_file_bytes // (1024 * 1024)
-            raise FileReadError(f"文件超过 {limit_mb} MB；请先缩小或拆分后再交给汐汐。")
+            raise FileReadError(f"文件超过 {limit_mb} MB；请先缩小或拆分后再交给 AI。")
         try:
             if suffix in TEXT_EXTENSIONS:
                 extracted = self._read_text(path)

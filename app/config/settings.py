@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from app.api.provider_catalog import default_profiles
-from app.config.persona import PERSONA_PROFILE_VERSION, PROACTIVE_PROMPT, SYSTEM_PROMPT
+from app.config.persona import PERSONA_PROFILE_VERSION
 
 
 APP_NAME = "DeepSeekCompanionMultiProvider"
@@ -24,19 +24,12 @@ DEFAULTS: dict[str, Any] = {
         "timeout": 45,
     },
     "persona": {
-        "name": "小伴",
-        "user_name": "你",
+        "profile_version": PERSONA_PROFILE_VERSION,
+        "name": "AI 伙伴",
+        "user_name": "",
         "language": "繁體中文",
-        "system_prompt": (
-            "你是一位溫和、自然、有陪伴感的 Windows 桌面 AI 助手。"
-            "你可以關心使用者，但不要過度熱情，也不要一直重複追問相同問題。"
-            "回答以繁體中文為主，平常自然簡短，需要解釋技術內容時再詳細說明。"
-            "禁止提供危險、違法或傷害他人的具體指導。"
-        ),
-        "proactive_prompt": (
-            "請根據目前情況，主動對使用者說一句自然、簡短、不過度打擾的話。"
-            "不要解釋觸發機制，也不要說自己是因為排程才傳訊息。"
-        ),
+        "system_prompt": "",
+        "proactive_prompt": "",
     },
     "chat": {
         "context_messages": 30,
@@ -136,20 +129,6 @@ DEFAULTS: dict[str, Any] = {
     },
 }
 
-# The install defaults and the one-time persona helper intentionally share one
-# source so a fresh install cannot resurrect the retired underwater setting.
-DEFAULTS["persona"].update(
-    {
-        "profile_version": PERSONA_PROFILE_VERSION,
-        "name": "汐汐",
-        "user_name": "仓露",
-        "language": "简体中文",
-        "system_prompt": SYSTEM_PROMPT,
-        "proactive_prompt": PROACTIVE_PROMPT,
-    }
-)
-
-
 def app_data_dir() -> Path:
     base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
     path = base / APP_NAME
@@ -196,7 +175,29 @@ class Settings:
                 }
                 loaded_api["profiles"] = profiles
             loaded_api.setdefault("provider", "deepseek")
+            persona = loaded.setdefault("persona", {})
+            legacy_system = str(persona.get("system_prompt", ""))
+            legacy_proactive = str(persona.get("proactive_prompt", ""))
+            legacy_curated_profile = (
+                persona.get("name") == "汐汐"
+                and persona.get("user_name") in {"仓露", "倉露"}
+                and "和仓露住在普通现代住宅里的鲸鱼娘恋人" in legacy_system
+                and "请以汐汐的身份，主动对仓露" in legacy_proactive
+            )
+            if legacy_curated_profile:
+                persona.update(
+                    {
+                        "profile_version": PERSONA_PROFILE_VERSION,
+                        "name": "AI 伙伴",
+                        "user_name": "",
+                        "language": "繁體中文",
+                        "system_prompt": "",
+                        "proactive_prompt": "",
+                    }
+                )
             self.data = deep_merge(DEFAULTS, loaded)
+            if legacy_curated_profile:
+                self.save()
         except (OSError, json.JSONDecodeError):
             self.data = deepcopy(DEFAULTS)
 
@@ -222,3 +223,11 @@ class Settings:
         target[parts[-1]] = value
         if save:
             self.save()
+
+
+def assistant_display_name(settings: Settings) -> str:
+    return str(settings.get("persona.name", "")).strip() or "AI 伙伴"
+
+
+def user_display_name(settings: Settings) -> str:
+    return str(settings.get("persona.user_name", "")).strip() or "使用者"

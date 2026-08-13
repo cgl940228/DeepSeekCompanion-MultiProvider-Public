@@ -146,13 +146,23 @@ class SettingsPage(QWidget):
 
     def _persona_tab(self) -> QWidget:
         page, form = self._page()
+        note = QLabel(
+            "新安装不会套用作者的人设或称呼。请自行填写希望的名称与角色提示词；"
+            "留空时会以中性的 AI 伙伴方式运行。"
+        )
+        note.setWordWrap(True)
         self.ai_name = QLineEdit()
         self.user_name = QLineEdit()
+        self.ai_name.setPlaceholderText("例如：小伴、汐汐；留空显示为 AI 伙伴")
+        self.user_name.setPlaceholderText("例如：小林、主人；留空则称为使用者")
         self.language = QLineEdit()
         self.system_prompt = QTextEdit()
         self.system_prompt.setMinimumHeight(180)
+        self.system_prompt.setPlaceholderText("留空不套用任何预设人设；可自行填写角色、性格、关系与说话方式。")
         self.proactive_prompt = QTextEdit()
         self.proactive_prompt.setMinimumHeight(120)
+        self.proactive_prompt.setPlaceholderText("选填：自订主动讯息方式；留空仍可使用主动讯息与内心独白。")
+        form.addRow(note)
         form.addRow("AI 名稱", self.ai_name)
         form.addRow("使用者稱呼", self.user_name)
         form.addRow("語言偏好", self.language)
@@ -222,20 +232,25 @@ class SettingsPage(QWidget):
         note = QLabel("第一次說話需要載入模型，之後會明顯變快；服務僅監聽本機。")
         note.setWordWrap(True)
         test = QPushButton("試聽")
-        test.clicked.connect(lambda: self.speak_test_requested.emit("倉露，你終於願意聽聽汐汐的聲音了嗎？"))
+        test.clicked.connect(self._emit_speech_test)
         form.addRow(self.tts_enabled)
         form.addRow(self.tts_proactive)
         form.addRow("語音引擎", self.tts_backend)
         form.addRow(self.tts_voxcpm_auto_start)
         form.addRow("VoxCPM Python", self.tts_voxcpm_python)
         form.addRow("本機服務網址", self.tts_voxcpm_url)
-        form.addRow("汐汐聲音描述", self.tts_voxcpm_control)
+        form.addRow("聲音描述", self.tts_voxcpm_control)
         form.addRow("語速", self.tts_rate)
         form.addRow("音量", self.tts_volume)
         form.addRow("聲音 ID", self.tts_voice)
         form.addRow(note)
         form.addRow(test)
         return page
+
+    def _emit_speech_test(self) -> None:
+        ai_name = self.ai_name.text().strip() or "AI 伙伴"
+        user_name = self.user_name.text().strip() or "使用者"
+        self.speak_test_requested.emit(f"{user_name}，这是{ai_name}的语音测试。")
 
     def _activity_tab(self) -> QWidget:
         page, form = self._page()
@@ -256,180 +271,7 @@ class SettingsPage(QWidget):
         self.activity_game_cooldown.setRange(15, 1440)
         self.activity_game_cooldown.setSuffix(" 分钟")
         game_note = QLabel(
-            "游戏识别不会读取账号、按键、存档或对局内容；切到别的窗口后会短暂保留服饰，"
-            "聊天也不会假装看见具体战况。"
-        )
-        game_note.setWordWrap(True)
-        self.activity_observation = QCheckBox("启用安全观察（仅限指定的前台应用）")
-        self.activity_allowed_apps = QLineEdit()
-        self.activity_allowed_apps.setPlaceholderText("例如：Code, chrome；留空时不会观察任何画面")
-        self.activity_observation_interval = QSpinBox()
-        self.activity_observation_interval.setRange(15, 300)
-        self.activity_observation_interval.setSuffix(" 秒")
-        pick_observation_target = QPushButton("隐藏主窗口并选取原本的前台应用")
-        pick_observation_target.clicked.connect(self.observation_pick_requested.emit)
-        self.activity_status = QLabel("安全观察：尚未启动")
-        self.activity_status.setWordWrap(True)
-        self.activity_retention = QSpinBox()
-        self.activity_retention.setRange(5, 480)
-        self.activity_excluded_terms = QTextEdit()
-        self.activity_excluded_terms.setMinimumHeight(100)
-        self.activity_excluded_terms.setPlaceholderText("逗号分隔；标题包含任一词时不会记录")
-        self.activity_excluded_apps = QLineEdit()
-        self.activity_excluded_apps.setPlaceholderText("例如：1Password, Bitwarden, KeePass")
-        form.addRow(notice)
-        form.addRow(self.activity_enabled)
-        form.addRow(self.activity_chat)
-        form.addRow(self.activity_titles)
-        form.addRow("采样间隔（秒）", self.activity_sample)
-        form.addRow(self.activity_game_detection)
-        form.addRow(self.activity_game_chat)
-        form.addRow("同一游戏聊天冷却", self.activity_game_cooldown)
-        form.addRow(game_note)
-        form.addRow(self.activity_observation)
-        form.addRow("允许观察的应用", self.activity_allowed_apps)
-        form.addRow("OCR 间隔", self.activity_observation_interval)
-        form.addRow(pick_observation_target)
-        form.addRow("目前状态", self.activity_status)
-        form.addRow("内存保留时间（分钟）", self.activity_retention)
-        form.addRow("敏感标题关键词", self.activity_excluded_terms)
-        form.addRow("排除的应用", self.activity_excluded_apps)
-        return page
-
-    def _pet_tab(self) -> QWidget:
-        page, form = self._page()
-        notice = QLabel(
-            "汐汐會在桌面上散步，並依照聊天內容切換表情；拖動可改變位置，雙擊可開啟聊天。"
-            "下方動畫設定儲存後會立即套用。"
-        )
-        notice.setWordWrap(True)
-        self.pet_enabled = QCheckBox("顯示汐汐桌寵")
-        self.pet_wander = QCheckBox("允許桌寵在目前螢幕自動散步")
-        self.pet_ai_emotion = QCheckBox("讓当前模型控制桌寵表情與睡眠（每次回覆增加一次短 API 呼叫）")
-        self.pet_size = QSpinBox()
-        self.pet_size.setRange(160, 420)
-        self.pet_size.setSuffix(" px")
-        self.pet_animation_speed = QSpinBox()
-        self.pet_animation_speed.setRange(50, 200)
-        self.pet_animation_speed.setSingleStep(10)
-        self.pet_animation_speed.setSuffix(" %")
-        self.pet_motion_intensity = QSpinBox()
-        self.pet_motion_intensity.setRange(0, 200)
-        self.pet_motion_intensity.setSingleStep(10)
-        self.pet_motion_intensity.setSuffix(" %")
-        self.pet_walk_speed = QSpinBox()
-        self.pet_walk_speed.setRange(1, 8)
-        self.pet_walk_speed.setSuffix(" px/格")
-        self.pet_wander_pause = QSpinBox()
-        self.pet_wander_pause.setRange(1, 60)
-        self.pet_wander_pause.setSuffix(" 秒")
-        self.pet_idle_action_interval = QSpinBox()
-        self.pet_idle_action_interval.setRange(15, 600)
-        self.pet_idle_action_interval.setSuffix(" 秒")
-        self.pet_home_animation_weights: dict[str, QSpinBox] = {}
-        for action, _label in HOME_ANIMATION_LABELS:
-            control = QSpinBox()
-            control.setRange(0, 10)
-            control.setSpecialValueText("關閉")
-            control.setSuffix(" / 10")
-            self.pet_home_animation_weights[action] = control
-        home_animation_note = QLabel(
-            "數值越高，自動閒置時越常出現；設為 0 會關閉該動畫。右鍵手動互動不受頻率限制。"
-        )
-        home_animation_note.setWordWrap(True)
-        self.pet_sleep_zzz = QCheckBox("睡覺時顯示飄動的 Zzz")
-        self.pet_jealous_minutes = QSpinBox()
-        self.pet_jealous_minutes.setRange(5, 1440)
-        self.pet_jealous_minutes.setSuffix(" 分鐘")
-        jealousy_note = QLabel("超過這段時間沒有聊天或碰觸她，汐汐會露出可愛的吃醋鼓臉表情；互動後立即恢復。")
-        jealousy_note.setWordWrap(True)
-        reset_animation = QPushButton("恢復動畫預設值")
-        reset_animation.clicked.connect(self._reset_pet_animation_controls)
-        form.addRow(notice)
-        form.addRow(self.pet_enabled)
-        form.addRow(self.pet_wander)
-        form.addRow(self.pet_ai_emotion)
-        form.addRow("桌寵大小", self.pet_size)
-        form.addRow("動作播放速度", self.pet_animation_speed)
-        form.addRow("動作晃動幅度", self.pet_motion_intensity)
-        form.addRow("走路移動速度", self.pet_walk_speed)
-        form.addRow("散步停留時間", self.pet_wander_pause)
-        form.addRow("自動小動作間隔", self.pet_idle_action_interval)
-        form.addRow(home_animation_note)
-        for action, label in HOME_ANIMATION_LABELS:
-            form.addRow(f"{label}出現頻率", self.pet_home_animation_weights[action])
-        form.addRow(self.pet_sleep_zzz)
-        form.addRow(reset_animation)
-        form.addRow("多久沒理她會吃醋", self.pet_jealous_minutes)
-        form.addRow(jealousy_note)
-        return page
-
-    def _reset_pet_animation_controls(self) -> None:
-        defaults = DEFAULTS["desktop_pet"]
-        self.pet_animation_speed.setValue(defaults["animation_speed_percent"])
-        self.pet_motion_intensity.setValue(defaults["motion_intensity_percent"])
-        self.pet_walk_speed.setValue(defaults["walk_speed_pixels"])
-        self.pet_wander_pause.setValue(defaults["wander_pause_seconds"])
-        self.pet_idle_action_interval.setValue(defaults["idle_action_interval_seconds"])
-        for action, control in self.pet_home_animation_weights.items():
-            control.setValue(defaults["home_animation_weights"][action])
-        self.pet_sleep_zzz.setChecked(defaults["sleep_zzz_enabled"])
-
-    def _general_tab(self) -> QWidget:
-        page, form = self._page()
-        self.theme = QComboBox()
-        self.theme.addItem("深海藍", "ocean")
-        self.theme.addItem("深色", "dark")
-        self.theme.addItem("淺色", "light")
-        self.font_size = QSpinBox()
-        self.font_size.setRange(10, 24)
-        self.chat_background_enabled = QCheckBox("啟用對話文字區背景圖")
-        self.chat_background = QComboBox()
-        refresh_backgrounds = QPushButton("重新整理")
-        refresh_backgrounds.clicked.connect(self._refresh_chat_backgrounds)
-        background_row = QWidget()
-        background_layout = QHBoxLayout(background_row)
-        background_layout.setContentsMargins(0, 0, 0, 0)
-        background_layout.addWidget(self.chat_background, 1)
-        background_layout.addWidget(refresh_backgrounds)
-        self.chat_background_opacity = QSpinBox()
-        self.chat_background_opacity.setRange(0, 60)
-        self.chat_background_opacity.setSuffix(" %")
-        open_backgrounds = QPushButton("開啟聊天背景資料夾")
-        open_backgrounds.clicked.connect(
-            lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(chat_backgrounds_dir(self.settings))))
-        )
-        self.close_to_tray = QCheckBox("關閉視窗時縮小到系統匣")
-        self.autostart = QCheckBox("Windows 登入時自動啟動")
-        open_data = QPushButton("開啟資料資料夾")
-        open_logs = QPushButton("開啟日誌資料夾")
-        open_data.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(app_data_dir()))))
-        open_logs.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(logs_dir()))))
-        form.addRow("主題", self.theme)
-        form.addRow("字體大小", self.font_size)
-        form.addRow(self.chat_background_enabled)
-        form.addRow("聊天背景圖", background_row)
-        form.addRow("背景透明度", self.chat_background_opacity)
-        form.addRow(open_backgrounds)
-        form.addRow(self.close_to_tray)
-        form.addRow(self.autostart)
-        form.addRow(open_data)
-        form.addRow(open_logs)
-        form.addRow("資料位置", QLabel(str(app_data_dir())))
-        return page
-
-    def _refresh_chat_backgrounds(self) -> None:
-        selected = self.chat_background.currentData() or self.settings.get("chat.background_image", "")
-        self.chat_background.clear()
-        for path in available_backgrounds(self.settings):
-            self.chat_background.addItem(path.name, path.name)
-        index = self.chat_background.findData(selected)
-        self.chat_background.setCurrentIndex(max(0, index))
-
-    @staticmethod
-    def _time(value: str) -> QTime:
-        parsed = QTime.fromString(value, "HH:mm")
-        return parsed if parsed.isValid() else QTime(0, 0)
+            "游戏识别不会读取账号、按键、存档或对局内容；切到别的窗口后��ӫh��춻�q�^t     return parsed if parsed.isValid() else QTime(0, 0)
 
     def load(self) -> None:
         provider_id = str(self.settings.get("api.provider", "deepseek"))
@@ -548,8 +390,8 @@ class SettingsPage(QWidget):
                 "api.temperature": self.temperature.value(),
                 "api.max_tokens": self.max_tokens.value(),
                 "api.timeout": self.timeout.value(),
-                "persona.name": self.ai_name.text().strip() or "小伴",
-                "persona.user_name": self.user_name.text().strip() or "你",
+                "persona.name": self.ai_name.text().strip() or "AI 伙伴",
+                "persona.user_name": self.user_name.text().strip(),
                 "persona.language": self.language.text().strip() or "繁體中文",
                 "persona.system_prompt": self.system_prompt.toPlainText().strip(),
                 "persona.proactive_prompt": self.proactive_prompt.toPlainText().strip(),

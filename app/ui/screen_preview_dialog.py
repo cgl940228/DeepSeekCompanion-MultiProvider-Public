@@ -22,7 +22,7 @@ class ScreenPreviewDialog(QDialog):
         parent=None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("讓汐汐看看 · 截圖確認")
+        self.setWindowTitle("讓 AI 看看 · 截圖確認")
         self.setModal(True)
         self.resize(1040, 760)
         layout = QVBoxLayout(self)
@@ -63,7 +63,7 @@ class ScreenPreviewDialog(QDialog):
         layout.addWidget(notice)
 
         self.focus_input = QLineEdit()
-        self.focus_input.setPlaceholderText("選填：希望汐汐特別留意什麼？例如『幫我看看錯誤訊息』")
+        self.focus_input.setPlaceholderText("選填：希望 AI 特別留意什麼？例如『幫我看看錯誤訊息』")
         layout.addWidget(self.focus_input)
 
         buttons = QDialogButtonBox()

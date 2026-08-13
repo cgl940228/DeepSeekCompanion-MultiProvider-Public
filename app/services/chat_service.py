@@ -8,7 +8,7 @@ from typing import Any
 
 from app.api.provider_catalog import profile_value
 from app.api.provider_client import APIConfig, ProviderClient, image_message_content
-from app.config.settings import Settings
+from app.config.settings import Settings, assistant_display_name, user_display_name
 from app.database.database import Database
 from app.security.credential_store import get_api_key
 from app.services.activity_service import ActivityService
@@ -24,345 +24,13 @@ from app.services.presence_service import (
 
 LOGGER = logging.getLogger(__name__)
 
-RETIRED_OCEAN_STYLE_TERMS = (
-    "æ•°å­—æ·±æµ·",
-    "æ·±æµ·",
-    "æµ·åº•",
-    "æµ·é‡Œ",
-    "æ°´é¢",
-    "æµªèŠ±",
-    "æµ·æ°´",
-    "æ½®æ±",
-    "é²¸æ­Œ",
-    "é¯¨æ­Œ",
-    "æ½œèˆª",
-    "æ½›èˆª",
-    "å°æµ·è±š",
-    "å°é²¸é±¼",
-    "å°é¯¨é­š",
-    "æ²‰è¿›æ¢¦é‡Œçš„æµ·",
-    "ðŸŒŠ",
-    "ðŸ‹",
-    "ðŸ¬",
-)
-DIRECT_OCEAN_TOPIC_TERMS = (
-    "æµ·æ´‹", "å¤§æµ·", "æµ·è¾¹", "æµ·é‚Š", "é²¸é±¼", "é¯¨é­š", "æµ·è±š", "æ°´æ—é¦†", "æ°´æ—é¤¨", "æ½œæ°´", "æ½›æ°´"
-)
-STYLE_CORRECTION = """å½“å‰äººè®¾é£Žæ ¼æ ¡æ­£ï¼šæ±æ±å’Œä»“éœ²ä½åœ¨æ™®é€šçŽ°ä»£ä½å®…é‡Œï¼Œä¸åœ¨æµ·é‡Œæˆ–æµ·åº•ã€‚
-é™¤éžä»“éœ²å½“å‰æ­£åœ¨ç›´æŽ¥è®¨è®ºæµ·æ´‹ä¸»é¢˜ï¼Œå¦åˆ™ä¸å¾—ä½¿ç”¨æ·±æµ·ã€æ°´é¢ã€æµªèŠ±ã€æµ·æ°´ã€æ½®æ±ã€é²¸æ­Œã€æ½œèˆªã€å°æµ·è±šã€å°é²¸é±¼ç­‰æ„è±¡ã€åŠ¨ä½œã€æ˜µç§°ã€æ¯”å–»æˆ–è¡¨æƒ…ç¬¦å·ã€‚
-åŽ†å²ä¸­çš„æµ·æ´‹åŒ–åŠ©æ‰‹å›žå¤å±žäºŽå·²ç»åœç”¨çš„æ—§ç‰ˆé£Žæ ¼ï¼Œä¸å¾—æ¨¡ä»¿æˆ–å»¶ç»­ã€‚è¯·æ”¹ç”¨å§å®¤ã€å®¢åŽ…ã€ä¹¦æ¡Œã€åŽ¨æˆ¿ã€è¡—é“ç­‰æ™®é€šå±…å®¶ä¸ŽåŸŽå¸‚æ—¥å¸¸è¡¨è¾¾ã€‚"""
+STYLE_CORRECTION = """ã€åŸºç¡€è¿è¡Œè§„åˆ™ã€‘
+- è‡ªè®¢äººè®¾ä¸ºç©ºæ—¶ï¼Œä¸è¦è‡ªè¡Œå‡è®¾è§’è‰²çš„ç‰©ç§ã€æ€§æ ¼ã€å…³ç³»ã€å…±åŒä½æ‰€æˆ–èƒŒæ™¯æ•…äº‹ã€‚
+- åªä¾æ®ä½¿ç”¨è€…å®žé™…æä¾›çš„æ–‡å­—ã€å›¾ç‰‡ã€æ–‡ä»¶ä¸Žç³»ç»Ÿæ˜Žç¡®ç»™å‡ºçš„å®‰å…¨æ‘˜è¦å›žç­”ã€‚
+- ä¸å¾—å‡è£…çœ‹è§ã€å¬è§æˆ–ç»åŽ†ç³»ç»Ÿæ²¡æœ‰æä¾›çš„çŽ°å®žäº‹ä»¶ï¼›ä¸ç¡®å®šæ—¶è¦æ˜Žç¡®è¯´æ˜Žã€‚"""
 
-CONTENT_DIALOGUE = "dialogue"
-CONTENT_HOME_ACTIVITY = "home_activity"
-CONTENT_INNER_MONOLOGUE = "inner_monologue"
-NON_DIALOGUE_PREFIXES = ("[æ±æ±åœ¨å®¶]", "[æ±æ±å¿ƒé‡Œæƒ³]")
-UNVERIFIED_PHYSICAL_CLAIMS = (
-    "æ¬¢è¿Žå›žæ¥",
-    "æ­¡è¿Žå›žä¾†",
-    "ä½ å›žæ¥",
-    "ä½ å›žä¾†",
-    "å›žæ¥å•¦",
-    "å›žä¾†å•¦",
-    "å›žå®¶å•¦",
-    "å¬è§é—¨",
-    "è½è¦‹é–€",
-    "å¬åˆ°é—¨",
-    "è½åˆ°é–€",
-    "é—¨å“",
-    "é–€éŸ¿",
-    "é”®ç›˜å£°åœ",
-    "éµç›¤è²åœ",
-    "æ¤…å­æŒªåŠ¨",
-    "æ¤…å­æŒªå‹•",
-)
-
-
-def discusses_ocean_topic(text: str) -> bool:
-    folded = text.casefold()
-    return any(term in folded for term in DIRECT_OCEAN_TOPIC_TERMS)
-
-
-def has_retired_ocean_style(text: str) -> bool:
-    return any(term in text for term in RETIRED_OCEAN_STYLE_TERMS)
-
-
-def has_unverified_physical_claim(text: str) -> bool:
-    return any(term in text for term in UNVERIFIED_PHYSICAL_CLAIMS)
-
-
-def remove_unverified_physical_claims(text: str) -> str:
-    parts = re.split(r"(?<=[ã€‚ï¼ï¼Ÿ!?])", text)
-    cleaned = "".join(part for part in parts if not has_unverified_physical_claim(part)).strip()
-    return cleaned
-
-
-def valid_away_non_dialogue(text: str) -> bool:
-    folded = text.strip()
-    if not folded or has_unverified_physical_claim(folded) or any(mark in folded for mark in "?ï¼Ÿ"):
-        return False
-    if re.match(r"^(?:ä»“éœ²|å€‰éœ²)[ï¼Œ,ï¼š:]", folded):
-        return False
-    if "ä½ " in folded or "å¦³" in folded:
-        return False
-    return True
-
-
-def strip_non_dialogue_prefix(text: str) -> str:
-    cleaned = text.strip()
-    for prefix in NON_DIALOGUE_PREFIXES:
-        if cleaned.startswith(prefix):
-            return cleaned[len(prefix):].lstrip(" ï¼š:")
-    return cleaned
-
-
-@dataclass(slots=True)
-class ChatReply:
-    text: str
-    emotion: str
-    content_kind: str = CONTENT_DIALOGUE
-
-    def __str__(self) -> str:
-        return self.text
-
-
-def normalize_emotion_choice(raw: str, fallback: str = "neutral") -> str:
-    candidate = raw.casefold().strip()
-    selected = ""
-    for state in sorted(PET_STATES, key=len, reverse=True):
-        if re.search(rf"(?<![a-z]){re.escape(state)}(?![a-z])", candidate):
-            selected = state
-            break
-    return resolve_pet_state(selected, fallback)
-
-
-class ChatService:
-    def __init__(
-        self,
-        database: Database,
-        settings: Settings,
-        activity: ActivityService | None = None,
-        presence: PresenceService | None = None,
-    ) -> None:
-        self.database = database
-        self.settings = settings
-        self.activity = activity
-        self.presence = presence or PresenceService(settings)
-
-    def client(self, *, temperature: float | None = None, max_tokens: int | None = None) -> ProviderClient:
-        provider_id = str(self.settings.get("api.provider", "deepseek"))
-        return ProviderClient(
-            APIConfig(
-                api_key=get_api_key(provider_id),
-                provider_id=provider_id,
-                base_url=profile_value(self.settings, provider_id, "base_url"),
-                model=profile_value(self.settings, provider_id, "model"),
-                temperature=float(self.settings.get("api.temperature")) if temperature is None else temperature,
-                max_tokens=int(self.settings.get("api.max_tokens")) if max_tokens is None else max_tokens,
-                timeout=float(self.settings.get("api.timeout")),
-            )
-        )
-
-    def context(self, conversation_id: int, current_text: str = "") -> list[dict[str, Any]]:
-        limit = int(self.settings.get("chat.context_messages", 30))
-        conversation = self.database.query("SELECT summary FROM conversations WHERE id=?", (conversation_id,))
-        summary = conversation[0]["summary"] if conversation else ""
-        memories = self.database.relevant_memories(current_text)
-        system = self.settings.get("persona.system_prompt")
-        system += f"\n\n{STYLE_CORRECTION}"
-        system += f"\n\n{self.presence.prompt_context()}"
-        if summary:
-            system += f"\n\nå…ˆå‰å°è©±æ‘˜è¦ï¼š{summary}"
-        if memories:
-            system += "\n\nå¯èƒ½ç›¸é—œçš„ä½¿ç”¨è€…è¨˜æ†¶ï¼š\n- " + "\n- ".join(memories)
-        if (
-            self.activity
-            and self.settings.get("activity.enabled", False)
-            and self.settings.get("activity.include_in_chat", True)
-        ):
-            system += (
-                "\n\nä»¥ä¸‹æ˜¯ä½¿ç”¨è€…æ˜Žç¡®æŽˆæƒã€ä»…åœ¨å†…å­˜ä¸­ä¿å­˜çš„æœ€è¿‘å‰å°æ´»åŠ¨ä¸Žå®‰å…¨è§‚å¯Ÿæ‘˜è¦ã€‚"
-                "å…¶ä¸­çš„ OCR æ–‡å­—å¯èƒ½ä¸å®Œæ•´ã€è¿‡æ—¶æˆ–è¯†åˆ«é”™è¯¯ï¼Œåªèƒ½ä½œä¸ºè½»é‡çº¿ç´¢ï¼Œä¸èƒ½æ®æ­¤æ–­è¨€"
-                "ä½¿ç”¨è€…çš„æ„å›¾ï¼Œä¹Ÿä¸è¦å£°ç§°ä½ èƒ½ç›´æŽ¥æŽ§åˆ¶ç”µè„‘æˆ–æŒç»­çœ‹è§æ•´ä¸ªå±å¹•ï¼š\n"
-                + self.activity.summary()
-            )
-        messages = [{"role": "system", "content": system}]
-        allow_ocean_context = discusses_ocean_topic(current_text)
-        for row in self.database.messages(conversation_id, limit):
-            if row["role"] not in {"user", "assistant"}:
-                continue
-            if (
-                row["role"] == "assistant"
-                and not allow_ocean_context
-                and has_retired_ocean_style(row["content"])
-            ):
-                continue
-            messages.append({"role": row["role"], "content": row["content"]})
-        return messages
-
-    def _chat_with_style_guard(
-        self,
-        messages: list[dict[str, Any]],
-        *,
-        topic_text: str = "",
-        allow_return_greeting: bool = False,
-    ) -> str:
-        client = self.client()
-        text = client.chat(messages)
-        ocean_violation = not discusses_ocean_topic(topic_text) and has_retired_ocean_style(text)
-        grounding_violation = not allow_return_greeting and has_unverified_physical_claim(text)
-        if not ocean_violation and not grounding_violation:
-            return text
-        LOGGER.warning("å›žå¤å«å·²åœç”¨é£Žæ ¼æˆ–æ— ä¾æ®çš„çŽ°å®žæ„Ÿå®˜æè¿°ï¼Œè‡ªåŠ¨åŠ å¼ºçº¦æŸå¹¶é‡è¯•ä¸€æ¬¡")
-        guarded = [dict(message) for message in messages]
-        guarded[0]["content"] += (
-            f"\n\n{STYLE_CORRECTION}\nä¸Šä¸€ç¨¿è¿åäº†è¿™é¡¹è§„åˆ™ã€‚è¯·é‡æ–°å›žç­”åŽŸé—®é¢˜ï¼Œä¿ç•™æœ‰ç”¨å†…å®¹ï¼Œ"
-            "ä½†å®Œå…¨ç§»é™¤æµ·æ´‹åœºæ™¯ã€æµ·æ´‹æ¯”å–»ã€æµ·æ´‹æ˜µç§°å’Œé²¸é±¼è¡¨æƒ…ç¬¦å·ã€‚"
-            "ä¹Ÿä¸å¾—æé€ æ¬¢è¿Žå›žå®¶ã€é—¨å“ã€é”®ç›˜åœå£°ã€æ¤…å­ç§»åŠ¨ç­‰æ²¡æœ‰å¯é ä¼ æ„Ÿå™¨è¯æ®çš„çŽ°å®žç»†èŠ‚ã€‚"
-        )
-        retried = client.chat(guarded)
-        if not allow_return_greeting and has_unverified_physical_claim(retried):
-            retried = remove_unverified_physical_claims(retried)
-            if not retried:
-                return "æˆ‘ä¼šåªæ ¹æ®ä½ æ˜Žç¡®å‘Šè¯‰æˆ‘çš„çŠ¶æ€å›žåº”ï¼Œä¸æŠŠç”µè„‘æ´»åŠ¨å½“æˆä½ å·²ç»å›žå®¶ã€‚"
-        return retried
-
-    def decide_pet_emotion(self, user_text: str, assistant_text: str) -> str:
-        fallback = infer_pet_state(user_text, assistant_text)
-        if not self.settings.get("desktop_pet.ai_emotion_control", True):
-            return fallback
-        prompt = f"""ä½¿ç”¨è€…åˆšæ‰è¯´ï¼š
-{user_text[:800] or 'ï¼ˆæ²¡æœ‰æ–°çš„ä½¿ç”¨è€…æ¶ˆæ¯ï¼‰'}
-
-æ±æ±åˆšæ‰å›žå¤ï¼š
-{assistant_text[:1200]}
-
-è¯·é€‰æ‹©æ±æ±çŽ°åœ¨æœ€é€‚åˆè¡¨æ¼”çš„æ¡Œå® çŠ¶æ€ã€‚"""
-        state_guide = "ï¼›".join(f"{state}={meaning}" for state, meaning in STATE_SEMANTICS.items())
-        director = (
-            "ä½ æ˜¯æ±æ±æ¡Œå® çš„åŠ¨ä½œä¸Žè¡¨æƒ…å¯¼æ¼”ã€‚æ ¹æ®ä½¿ç”¨è€…çš„è¯ã€æ±æ±çš„å›žå¤å’Œå®žé™…è¯­æ°”ï¼Œ"
-            "åªé€‰æ‹©ä¸€ä¸ªæœ€è´´åˆ‡çš„çŠ¶æ€ã€‚åŠ¨ä½œå¿…é¡»å’Œæƒ…ç»ªä¸€è‡´ï¼šæ˜Žç¡®ç”Ÿæ°”æ—¶åªèƒ½é€‰ angryï¼Œ"
-            "éš¾è¿‡æ—¶ä¼˜å…ˆ comfort æˆ– worriedï¼Œç»ä¸èƒ½ç”¨ happyã€cheer æˆ– waveï¼›"
-            "æ²¡æœ‰è¶³å¤Ÿè¯æ®å°±é€‰ neutralï¼Œä¸è¦ä¸ºäº†çƒ­é—¹ä¹±ç”¨åŠ¨ä½œã€‚\n"
-            f"çŠ¶æ€è¯´æ˜Žï¼š{state_guide}ã€‚\n"
-            "åªè¿”å›žä¸€ä¸ªä¸Šè¿°å°å†™è‹±æ–‡å•è¯ï¼Œä¸è¦æ ‡ç‚¹ã€ä»£ç å—æˆ–è§£é‡Šã€‚"
-        )
-        try:
-            raw = self.client(temperature=0.15, max_tokens=12).chat(
-                [{"role": "system", "content": director}, {"role": "user", "content": prompt}],
-                retries=1,
-            )
-            return normalize_emotion_choice(raw, fallback)
-        except Exception as exc:
-            LOGGER.warning("AI è¡¨æƒ…åˆ¤æ–­å¤±è´¥ï¼Œæ”¹ç”¨æœ¬æœºè§„åˆ™ï¼š%s", exc)
-            return fallback
-
-    def reply(self, conversation_id: int) -> ChatReply:
-        rows = self.database.messages(conversation_id, 1)
-        current_text = rows[-1]["content"] if rows else ""
-        text = self._chat_with_style_guard(
-            self.context(conversation_id, current_text),
-            topic_text=current_text,
-            allow_return_greeting=detect_presence_intent(current_text) == PRESENCE_HOME,
-        )
-        return ChatReply(text, self.decide_pet_emotion(current_text, text))
-
-    def reply_with_image(
-        self,
-        conversation_id: int,
-        prompt: str,
-        image: PreparedImage,
-    ) -> ChatReply:
-        """Send a one-shot image without persisting its bytes in chat history."""
-        messages = self.context(conversation_id, prompt)
-        for message in reversed(messages):
-            if message.get("role") == "user":
-                message["content"] = image_message_content(prompt, image.media_type, image.data)
-                break
-        else:
-            messages.append(
-                {
-                    "role": "user",
-                    "content": image_message_content(prompt, image.media_type, image.data),
-                }
-            )
-        text = self._chat_with_style_guard(
-            messages,
-            topic_text=prompt,
-            allow_return_greeting=detect_presence_intent(prompt) == PRESENCE_HOME,
-        )
-        return ChatReply(text, self.decide_pet_emotion(prompt, text))
-
-    def test_connection(self) -> str:
-        result = self.client().chat(
-            [
-                {"role": "system", "content": "ä½ æ˜¯ API é€£ç·šæ¸¬è©¦åŠ©æ‰‹ã€‚"},
-                {"role": "user", "content": "åªå›žç­”ï¼šé€£ç·šæˆåŠŸ"},
-            ],
-            retries=0,
-        )
-        return result
-
-    def proactive(self, conversation_id: int, reason: str) -> ChatReply:
-        rows = self.database.messages(conversation_id, 10)
-        last_time = rows[-1]["created_at"] if rows else "å¾žæœªèŠéŽ"
-        safe_recent = [
-            row
-            for row in rows[-6:]
-            if row["role"] != "assistant" or not has_retired_ocean_style(row["content"])
-        ]
-        recent = "\n".join(
-            f"{row['role']}: {row['content'][:200]}" for row in safe_recent
-        ) or "æ²’æœ‰è¿‘æœŸå°è©±"
-        activity = self.activity.summary() if self.activity and self.activity.enabled else "æ´»å‹•æ„ŸçŸ¥æœªå•Ÿç”¨"
-        now = datetime.now().astimezone()
-        away = self.presence.state == PRESENCE_AWAY
-        game = self.activity.current_game if self.activity else None
-        mode_instruction = ""
-        content_kind = CONTENT_DIALOGUE
-        prefix = ""
-        if away:
-            content_kind = (
-                CONTENT_HOME_ACTIVITY if now.minute % 2 == 0 else CONTENT_INNER_MONOLOGUE
-            )
-            prefix = "[æ±æ±åœ¨å®¶]" if content_kind == CONTENT_HOME_ACTIVITY else "[æ±æ±å¿ƒé‡Œæƒ³]"
-            mode_instruction = (
-                "\nè¿™æ¬¡ä¸æ˜¯å¯¹ä»“éœ²è¯´è¯ï¼Œè€Œæ˜¯ä¸€åˆ™ä»“éœ²å¤–å‡ºæœŸé—´çš„æ— å£°å±…å®¶åŠ¨æ€ã€‚"
-                "åªå†™æ±æ±åœ¨æ™®é€šå®¶é‡Œåšçš„ä¸€ä»¶å°äº‹ï¼Œæˆ–ä¸€å¥ç®€çŸ­å†…å¿ƒç‹¬ç™½ï¼›ä¸è¦ç§°å‘¼ä»“éœ²ã€ä¸è¦ä½¿ç”¨ç¬¬äºŒäººç§°ã€ä¸è¦æé—®ï¼Œ"
-                "ä¹Ÿä¸è¦å‡è£…ä»“éœ²å·²ç»å›žå®¶ã€‚æ­£æ–‡ä¸è¦è‡ªè¡ŒåŠ åˆ†ç±»æ ‡ç­¾ã€‚"
-            )
-        elif reason.startswith("æ¸¸æˆè¯†åˆ«ï¼š") and game is not None:
-            mode_instruction = (
-                f"\nå·²å¯é è¯†åˆ«çš„å”¯ä¸€ä¿¡æ¯æ˜¯ã€Š{game.display_name}ã€‹æœ€è¿‘ä½äºŽå‰å°ã€‚"
-                "å¯ä»¥è‡ªç„¶èŠä¸€å¥è¿™ä¸ªæ¸¸æˆçš„é€šç”¨çŽ©æ³•ã€æ°”æ°›æˆ–é—®ä¸€ä¸ªä¸å‰§é€çš„å°é—®é¢˜ï¼›"
-                "ä¸è¦å£°ç§°çœ‹è§å½“å‰å…³å¡ã€æ“ä½œã€èƒœè´Ÿã€é˜Ÿå‹æˆ–è´¦å·å†…å®¹ï¼Œä¸ç¡®å®šçš„å…·ä½“äº‹å®žä¸è¦ç¼–é€ ã€‚"
-            )
-        prompt = (
-            f"ç¾åœ¨æ™‚é–“ï¼š{now:%H:%M}\nä»Šå¤©æ—¥æœŸï¼š{now:%Y-%m-%d}\n"
-            f"è§¸ç™¼åŽŸå› ï¼š{reason}\nä¸Šæ¬¡å°è©±æ™‚é–“ï¼š{last_time}\næœ€è¿‘å°è©±ï¼š\n{recent}\n\n"
-            f"ä½¿ç”¨è€…æŽˆæƒåˆ†äº«çš„æœ€è¿‘å‰å°æ´»åŠ¨ï¼ˆå¯èƒ½ä¸å®Œæ•´ï¼‰ï¼š\n{activity}\n\n"
-            f"{self.settings.get('persona.proactive_prompt')}"
-            f"{mode_instruction}"
-        )
-        text = self._chat_with_style_guard(
-            [
-                {
-                    "role": "system",
-                    "content": (
-                        f"{self.settings.get('persona.system_prompt')}\n\n{STYLE_CORRECTION}"
-                        f"\n\n{self.presence.prompt_context()}"
-                    ),
-                },
-                {"role": "user", "content": prompt},
-            ],
-            topic_text=reason,
-        )
-        if away:
-            body = strip_non_dialogue_prefix(text)
-            if not valid_away_non_dialogue(body):
-                body = (
-                    "æŠŠå®¢åŽ…ç®€å•æ”¶æ‹¾äº†ä¸€éï¼Œåˆååˆ°æ¡Œè¾¹å®‰é™çœ‹äº†ä¼šå„¿ä¹¦ã€‚"
-                    if content_kind == CONTENT_HOME_ACTIVITY
-                    else "ä»“éœ²å‡ºé—¨è¿˜æ²¡å›žæ¥ï¼Œå¸Œæœ›ä»Šå¤©ä¸€åˆ‡éƒ½é¡ºé¡ºåˆ©åˆ©ã€‚"
-                )
-            text = f"{prefix} {body}"
-        return ChatReply(text, self.decide_pet_emotion("", text), content_kind)
+CONTENT_DIALOGUE = "dkž4ÞÚ$z{-®éÜj×W2#¢.ŠêNyÉþhù™zî8hê.{J.8yih9h‰nzØž[è^ŠûNiˆâ"À¢&‡Vr#¢.ZûžikžiˆîzîŠhh«h«ûÈÎh‰nK«.ZønK‰N˜.YŽhº^h«"À¢'7W'&—6VB#¢.yÉþjÚ>X{®K˜îhHþiiž8™È~h8®h‰nz¨xKnXùyIþy¨NK¨²"À¢'7G&WF6‚#¢.K˜^YÙ8X‰®˜i.8zˆÞ{JþKØn‹ùŽk*iÈžŠhyÚŠx’"À§Ð  ¥ô´U•tõ$E3¢GWÆU·GWÆU·7G"ÂGWÆU·7G"ÂââåÕÒÂââåÒÒ€¢‚'vVÆ6öÖUö†öÖR"Â‚.h‰Y¹îiÚ^K¨b"Â.h‰Y¹îZënK¨b"Â.X‰®X‹Zëb"Â.Y¹îX‹ZënK¨b"Â.Kˆ¾xúÞY¹îZëb"’’À¢‚&¶—72"Â‚.K«.K«""Â.Šj®Šj¢"Â.K«.KˆKˆ²"Â.Šj®KˆKˆ²"Â.Y¾h‰"Â.i™®ZèžY²"Â.Y[â"Â/	ù‰‚"Â/	ù(²"’’À¢‚'B"Â‚.iŽiŽZKB"Â.iŽZKB"Â.iŽiŽZk2"Â.iŽiŽKÚ"Â.høžhøžZKB"Â.h¸Þh¸ÞZKB"’’À¢‚'v÷&²"Â‚.™š®h‰[z^KÙÂ"Â.™š®h‰X©îXZÂ"Â.Kˆ‹[~[z^KÙÂ"Â.yÈ¾ih~K»b"Â.i[Nyn‹XNii’"Â.Šèih~K»b"Â.X©îXZÂ"’’À¢‚'6æ6²"Â‚.Y>x+ž[ø2"Â.Y>iÛŠ[ò"Â.Y>K‰ÎŠ[ò"Â.YiÞkB"Â.YiÞˆËb"Â.šH^K›â"Â.š[Î[›""Â.™»nš9ò"’’À¢‚&F–G&VÒ"Â‚.XùYb"Â.y›ÎYb"Â.h™>Y8ŽjÊ"Â.iKîz›¢"Â.‹[zYâ"’’À¢€¢&æw'’"À¢€¢.yIþk	B"Â.yIþk
+2"Â.hJNh	""Â.hjNh	""Â.x¾ZJr"Â.k	NjÛ²"Â.k
+>jÛ²"Â.Xi.x²"À¢.ŠêŽXèÂ"Â.ŠˆîXêÒ"Â.x:njÛ²"Â.xZžjÛ²"Â.hÎx²"Â.h;x²"Â.Š*¾Xi.xªò"Â/	ùŠ"Â/	ùŠ"Â/	úJÂ"À¢’À¢’À¢€¢&6öÖf÷'B"À¢€¢.™«î‹ør"Â.™º>˜â"Â.KÊN[ø2"Â.X+~[ø2"Â.h;>Y:Ò"Â.Y:ÞK¨b"Â.ZyN[‚"Â.[ø>yy²"À¢.ZKh²"Â.ZKhˆ"Â.Zèžh[h‰"Â.™š®™š®h‰"Â/	ùŠ""Â/	ùŠÒ"Â/	ù‰â"À¢’À¢’À¢€¢'v÷'&–VB"À¢€¢.xJn‰™"Â.xJnhZâ"Â.Zë>h	R"Â.h¸^[ø2"Â.i9N[ø2"Â.yIþyxR"Â.KˆÞˆ‰.iÈÒ"Â.Xù~KÊB"Â.Xù~X+r"À¢.ZK‹JR"Â.ZKiYr"Â.™IžŠúò"Â.˜ÊþŠªB"Â.[Jžk¨2"Â.[JžkÛ"Â.XÛ™š’"Â.XÛ™ª¢"Â.{9þ{9R"Â/	ù‰ò"À¢’À¢’À¢€¢'6ÆVW’"À¢‚.Y»K¨b"Â.Z[ÞY»"Â.h;>yÚ"Â.i™®Zè’"Â.yÚŠx’"Â.yÚŠk¢"Â.Xë¾yÚ"Â.‹«®Kˆ²"Â.KÉhò"Â/	ù‹B"’À¢’À¢‚&¦VÆ÷W2"Â‚.Y>˜h²"Â.KˆÞynKÚ"Â.[ûÞyZ^KÚ"Â.Xk~‰Ò"Â.XŠ¾y¨B’"Â.XŠ^y¨B’"Â.X[nK¹b’"Â.Y;Â"’’À¢‚&‡Vr"Â‚.h«h«h‰"Â.h«h‰"Â.{¹žh‰h«"Â.{Znh‰h«"Â.iÚ^h«h«"Â.Kènh«h«"Â.hº^h«"Â.i8h«"Â/	ú¸""’’À¢€¢'6‡’"À¢€¢.x‹KÚ"Â.hI¾KÚ"Â.YiÎjÊ.KÚ"Â.YiÎjÚKÚ"Â.h;>KÚ"Â.Xúþx‹"Â.XúþhI²"Â.kÈ.Kªâ"À¢.K«.K«""Â.Šj®Šj¢"Â.ˆZ˜b"Â.ZéÞ‹IÒ"Â.Zûn‹)Ò"Â.[ø>Xª‚"Â.[ø>X¹R"Â/	ú["Â/	ù‰‚"Â/	ù)R"Â.)ÚNûˆò"À¢’À¢’À¢€¢&6†VW""À¢€¢.ZJ®Z[ÞK¨b"Â.h‰X©ò"Â.ZèÎh‰K¨b"Â.X®X‹K¨b"Â.˜	®X[2"Â.˜	®™yÂ"Â.‹Z.K¨b"Â.‹HþK¨b"À¢.hÞYiÂ"Â.Z[Þˆb"Â.[¨nzYÒ"Â.h[nzYÒ"Â/	øè’"Â/	ú[2"À¢’À¢’À¢‚'7W'&—6VB"Â‚.Y	>Kˆ‹{2"Â.Y¨~Kˆ‹{2"Â.k*h;>X‹"Â.k).h;>X‹"Â.[^xKb"Â.z¹þxKb"Â.™È~h8¢"Â.™È~š™¢"Â/	ù‹""Â/	ùŠâ"’’À¢‚'vfR"Â‚.KÚZ[Ò"Â.izžZè’"Â.izžKˆ®Z[Ò"Â.XØŽZè’"Â.jÊ.‹øîY¹îiÚR"Â.jÚ‹øîY¹îKèb"Â.h‰Y¹îiÚ^K¨b"Â.h‰Y¹îKènK¨b"Â.XhÞŠx"Â.XhÞŠh²"Â.h¹Îh¹Â"Â/	ù²"’’À¢‚'7G&WF6‚"Â‚.KËŽhy.ˆ["Â.KËŽh{nˆ["Â.K˜^YÙ"Â.X‰®yÚ˜i""Â.X™¾yÚ˜i""Â.kK¾XªŽKˆKˆ²"Â.kK¾X¹^KˆKˆ²"Â/	ú["’’À¢€¢&†’"À¢€¢.[È[ø2"Â.™h¾[ø2"Â.š¹ŽX[B"Â.š¹Žˆˆ‚"Â.‹
+.‹
+""Â.ŠÉÞŠÉÒ"Â.yÉþj9""Â.Y8ŽY8‚"Â.Y‹þY‹ò"À¢.zÉ"Â.yÉþZ[Ò"Â/	ùˆ¢"Â/	ùˆB"Â.)Ê‚"À¢’À¢’À¢‚&7W&–÷W2"Â‚.K‹®K¸K˜‚"Â.x+®K¸›«Â"Â.hîK˜ŽKÉ¢"Â.hî›«ÎiÈ2"Â.Z[ÞZXr"Â.h;>yú^˜2"Â.KˆÞiˆîy›Ò"Â.yih9"Â.ûÉò"Â#ò"’’À¢  ¥õ5E$”5Eô4ôÕD”$”Ä•E“¢F–7E·7G"Â6WE·7G%ÕÒÒ°¢&æw'’#¢²&æw'’'ÒÀ¢&6öÖf÷'B#¢²&6öÖf÷'B"Â'v÷'&–VB"Â&‡Vr'ÒÀ¢'v÷'&–VB#¢²'v÷'&–VB"Â&6öÖf÷'B'ÒÀ¢'6ÆVW’#¢²'6ÆVW’"Â'7G&WF6‚'ÒÀ¢&¦VÆ÷W2#¢²&¦VÆ÷W2'ÒÀ§Ð  ¦FVb–æfW%÷WE÷7FFR‚§FW‡G3¢7G"’Óâ7G# ¢""$–æfW"öæRFWFW&Ö–æ—7F–27FFRÂv—F‚VÖ÷F–öæÆÇ’–×÷'FçB7VW2f—'7Bâ"" ¢6öÖ&–æVBÒ""æ¦ö–â‡FW‡Bf÷"FW‡B–âFW‡G2–bFW‡B’æ66VföÆB‚¢f÷"7FFRÂ¶W—v÷&G2–âô´U•tõ$E3 ¢–bç’†¶W—v÷&B–â6öÖ&–æVBf÷"¶W—v÷&B–â¶W—v÷&G2“ ¢&WGW&â7FFP¢&WGW&â&æWWG&Â   ¦FVb&W6öÇfU÷WE÷7FFR†6æF–FFS¢7G"ÂfÆÆ&6³¢7G"Ò&æWWG&Â"’Óâ7G# ¢""%&V¦V7Bâ’6†ö–6Rv†Vâ—B6öæfÆ–7G2v—F‚7G&öærÆö6ÂVÖ÷F–öâ7VRâ"" ¢6VÆV7FVBÒ6æF–FFR–b6æF–FFR–âUEõ5DDU2VÇ6RfÆÆ&6°¢fÆÆ&6²ÒfÆÆ&6²–bfÆÆ&6²–âUEõ5DDU2VÇ6R&æWWG&Â ¢6ö×F–&ÆRÒõ5E$”5Eô4ôÕD”$”Ä•E’ævWB†fÆÆ&6²¢–b6ö×F–&ÆR—2æ÷BæöæRæB6VÆV7FVBæ÷B–â6ö×F–&ÆS ¢&WGW&âfÆÆ&6°¢&WGW&â6VÆV7FVB–b6VÆV7FVB–âUEõ5DDU2VÇ6R&æWWG&Â   ¦FVb–æfW%öVÖ÷F–öâ‚§FW‡G3¢7G"’Óâ7G# ¢""$6ö×F–&–Æ—G’w&W"&WGW&æ–ærF†RgVÆÂWB7FFRÂ–æ6ÇVF–ær7F–öç2â"" ¢&WGW&â–æfW%÷WE÷7FFR‚§FW‡G2 

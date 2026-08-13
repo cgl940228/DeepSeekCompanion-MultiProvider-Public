@@ -11,7 +11,7 @@ from typing import Callable
 
 from PySide6.QtCore import QObject, QRunnable, Signal, Slot
 
-from app.config.settings import Settings, app_data_dir
+from app.config.settings import Settings, app_data_dir, assistant_display_name, user_display_name
 from app.services.chat_service import STYLE_CORRECTION, ChatService
 
 
@@ -187,8 +187,10 @@ class AutoDiscussionService:
         round_index: int,
     ) -> str:
         persona = str(self.settings.get("persona.system_prompt", ""))
+        assistant_name = assistant_display_name(self.settings)
+        user_name = user_display_name(self.settings)
         transcript = compact_transcript(messages) or "（这是第一轮，还没有先前发言）"
-        prompt = f"""仓露请你和 Codex 自动讨论以下主题：
+        prompt = f"""{user_name}请你和 Codex 自动讨论以下主题：
 {request.topic}
 
 讨论方式：{MODE_GUIDANCE[request.mode]}
@@ -197,7 +199,7 @@ class AutoDiscussionService:
 目前讨论：
 {transcript}
 
-请以汐汐自己的口吻直接回应 Codex 或提出下一项具体观点。每次只说一个重点，控制在 260 个中文字以内。
+请以{assistant_name}自己的口吻直接回应 Codex 或提出下一项具体观点。每次只说一个重点，控制在 260 个中文字以内。
 不要替 Codex 发言，不要总结尚未结束的整场讨论，也不要声称已经读取未明确提供的文件或画面。"""
         return self.chat_service.client(temperature=0.65, max_tokens=520).chat(
             [
@@ -210,8 +212,8 @@ class AutoDiscussionService:
             retries=1,
         ).strip()
 
-    @staticmethod
-    def _codex_prompt(request: DiscussionRequest, messages: list[DiscussionMessage], round_index: int) -> str:
+    def _codex_prompt(self, request: DiscussionRequest, messages: list[DiscussionMessage], round_index: int) -> str:
+        assistant_name = assistant_display_name(self.settings)
         return f"""讨论主题：{request.topic}
 讨论方式：{MODE_GUIDANCE[request.mode]}
 当前是第 {round_index}/{request.rounds} 轮。
@@ -219,16 +221,18 @@ class AutoDiscussionService:
 目前讨论：
 {compact_transcript(messages)}
 
-请以 Codex 的身份直接回应汐汐。指出一个值得补充、修正或落实的重点；可以礼貌不同意。
+请以 Codex 的身份直接回应{assistant_name}。指出一个值得补充、修正或落实的重点；可以礼貌不同意。
 只讨论用户给出的内容，不读取文件、不调用工具、不执行命令，控制在 260 个中文字以内。"""
 
     def _summary(self, request: DiscussionRequest, messages: list[DiscussionMessage]) -> str:
-        prompt = f"""请替仓露整理刚才你和 Codex 对「{request.topic}」的讨论。
+        assistant_name = assistant_display_name(self.settings)
+        user_name = user_display_name(self.settings)
+        prompt = f"""请替{user_name}整理刚才你和 Codex 对「{request.topic}」的讨论。
 
 讨论内容：
 {compact_transcript(messages, 9000)}
 
-用汐汐的自然口吻给出：共同结论、仍有分歧、建议下一步。不要加入讨论中没有出现的新事实，控制在 450 个中文字以内。"""
+用{assistant_name}的自然口吻给出：共同结论、仍有分歧、建议下一步。不要加入讨论中没有出现的新事实，控制在 450 个中文字以内。"""
         persona = str(self.settings.get("persona.system_prompt", ""))
         return self.chat_service.client(temperature=0.45, max_tokens=750).chat(
             [
@@ -252,10 +256,11 @@ class AutoDiscussionService:
         workspace = app_data_dir() / "codex-discussion-workspace"
         workspace.mkdir(parents=True, exist_ok=True)
         codex = self._ensure_codex()
+        assistant_name = assistant_display_name(self.settings)
         thread = codex.thread_start(
             approval_mode=ApprovalMode.deny_all,
             base_instructions=(
-                "你是 DeepSeek Companion 中的 Codex 讨论伙伴。使用简体中文，直接与汐汐讨论用户给出的主题。"
+                f"你是 DeepSeek Companion 中的 Codex 讨论伙伴。使用简体中文，直接与{assistant_name}讨论用户给出的主题。"
                 "本对话仅允许文字分析；不得读取文件、调用工具、执行命令、浏览网络或修改电脑。"
                 "不要假装见过未提供的资料。每次回复简洁、具体、可检验。"
             ),
@@ -265,7 +270,7 @@ class AutoDiscussionService:
         )
 
         messages: list[DiscussionMessage] = []
-        prior_by_speaker: dict[str, list[str]] = {"汐汐": [], "Codex": []}
+        prior_by_speaker: dict[str, list[str]] = {assistant_name: [], "Codex": []}
         completed_rounds = 0
         repeated = False
 
@@ -275,14 +280,14 @@ class AutoDiscussionService:
             xixi_text = self._xixi_turn(request, messages, round_index)
             if self._stop.is_set():
                 break
-            xixi_message = DiscussionMessage("汐汐", xixi_text, round_index, request.rounds)
+            xixi_message = DiscussionMessage(assistant_name, xixi_text, round_index, request.rounds)
             messages.append(xixi_message)
             if on_message:
                 on_message(xixi_message)
-            if is_repetitive(xixi_text, prior_by_speaker["汐汐"]):
+            if is_repetitive(xixi_text, prior_by_speaker[assistant_name]):
                 repeated = True
                 break
-            prior_by_speaker["汐汐"].append(xixi_text)
+            prior_by_speaker[assistant_name].append(xixi_text)
 
             if self._stop.is_set():
                 break
@@ -319,14 +324,14 @@ class AutoDiscussionService:
 
         stopped = self._stop.is_set()
         if stopped:
-            summary = "自动讨论已由仓露停止；已保留停止前完成的发言。"
+            summary = f"自动讨论已由{user_display_name(self.settings)}停止；已保留停止前完成的发言。"
         elif repeated:
             summary = "检测到内容开始重复，已提前停止自动讨论。"
         elif messages:
             summary = self._summary(request, messages)
         else:
             summary = "这次讨论还没有产生可整理的内容。"
-        final_message = DiscussionMessage("汐汐・整理", summary, completed_rounds, request.rounds)
+        final_message = DiscussionMessage(f"{assistant_name}・整理", summary, completed_rounds, request.rounds)
         if on_message:
             on_message(final_message)
         return DiscussionResult(completed_rounds, stopped or repeated, summary)

@@ -1,7 +1,7 @@
-DeepSeek Companion MultiProvider 0.5.0
+DeepSeek Companion MultiProvider 0.5.1
 
 安装版：
-1. 执行 DeepSeekCompanionMultiProvider-Setup-0.5.0.exe。
+1. 执行 DeepSeekCompanionMultiProvider-Setup-0.5.1.exe。
 2. 默认安装到目前使用者的 LocalAppData，不需要管理员权限。
 3. 可选择是否建立桌面捷径。
 
@@ -14,6 +14,11 @@ DeepSeek Companion MultiProvider 0.5.0
 - 聊天、设定和记忆保存在 %APPDATA%\DeepSeekCompanionMultiProvider。
 - API Key 仍由 Windows Credential Manager 分平台保管。
 - 安装、升级或卸载不会主动删除这些资料。
+
+角色设定：
+- 新安装的人设预设为空，也不会写入作者的个人称呼。
+- 请在「设定 → 角色」自行填写 AI 名称、使用者称呼与提示词。
+- 在家动态与内心独白仍保留为无声内容，不会进入配音。
 
 Codex 自动讨论：
 - 首次使用会通过 OpenAI 官方装置代码页面登入。

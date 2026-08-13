@@ -36,7 +36,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.api.provider_catalog import profile_value, provider_supports_image_input, provider_template
-from app.config.settings import DISPLAY_NAME, Settings
+from app.config.settings import DISPLAY_NAME, Settings, assistant_display_name, user_display_name
 from app.database.database import Database
 from app.services.activity_service import ActivityService, foreground_window
 from app.services.auto_discussion_service import (
@@ -261,7 +261,7 @@ class MainWindow(QMainWindow):
         self._discussion_running = False
         self._game_chat_last: dict[str, float] = {}
         self._auto_discussion_dialog: AutoDiscussionDialog | None = None
-        self.setWindowTitle(f"{settings.get('persona.name')} ¬∑ {DISPLAY_NAME}")
+        self.setWindowTitle(f"{assistant_display_name(settings)} ¬∑ {DISPLAY_NAME}")
         self.resize(int(settings.get("general.window_width")), int(settings.get("general.window_height")))
         self.setMinimumSize(880, 600)
         self._build_ui()
@@ -338,833 +338,388 @@ class MainWindow(QMainWindow):
         self.settings_page.observation_pick_requested.connect(self.pick_observation_target)
 
     def _build_tray(self) -> None:
-        icon_path = Path(__file__).resolve().parents[1] / "resources" / "whale-icon.ico"
-        icon = QIcon(str(icon_path))
-        if icon.isNull():
-            icon = self.style().standardIcon(QStyle.StandardPixmap.SP_ComputerIcon)
-        self.setWindowIcon(icon)
-        self.tray = QSystemTrayIcon(icon, self)
-        self.tray.setToolTip(DISPLAY_NAME)
-        menu = QMenu()
-        open_action = menu.addAction("ÈñãÂïü‰∏ªË¶ñÁ™ó")
-        self.pause_action = menu.addAction("Êö´ÂÅú‰∏ªÂãïË®äÊÅØ")
-        self.quiet_action = menu.addAction("ÈñãÂïüÂãøÊìæÊ®°Âºè")
-        self.activity_action = menu.addAction("Êö´ÂÅúÊ¥ªÂãïÊÑüÁü•")
-        self.pet_action = menu.addAction(
-            "Èö±ËóèÊ°åÂØµ" if self.settings.get("desktop_pet.enabled", True) else "È°ØÁ§∫Ê°åÂØµ"
-        )
-        if self.settings.get("proactive.paused", False):
-            self.pause_action.setText("ÊÅ¢Âæ©‰∏ªÂãïË®äÊÅØ")
-        if self.settings.get("quiet.manual", False):
-            self.quiet_action.setText("ÈóúÈñâÂãøÊìæÊ®°Âºè")
-        if not self.settings.get("activity.enabled", False):
-            self.activity_action.setText("ÈñãÂïüÊ¥ªÂãïÊÑüÁü•")
-        menu.addSeparator()
-        speak_action = menu.addAction("Á´ãÂç≥ËÆì AI ‰∏ªÂãïË™™‰∏ÄÂè•Ë©±")
-        settings_action = menu.addAction("Ë®≠ÂÆö")
-        menu.addSeparator()
-        quit_action = menu.addAction("ÂÆåÂÖ®ÈÄÄÂá∫")
-        open_action.triggered.connect(self.show_from_tray)
-        self.pause_action.triggered.connect(self.toggle_pause)
-        self.quiet_action.triggered.connect(self.toggle_quiet)
-        self.activity_action.triggered.connect(self.toggle_activity)
-        self.pet_action.triggered.connect(self.toggle_pet)
-        speak_action.triggered.connect(lambda: self.scheduler.trigger("‰ΩøÁî®ËÄÖÂæûÁ≥ªÁµ±Âå£Ë¶ÅÊ±Ç‰∏ªÂãïË™™Ë©±"))
-        settings_action.triggered.connect(self.open_settings)
-        quit_action.triggered.connect(self.quit_application)
-        self.tray.setContextMenu(menu)
-        self.tray.activated.connect(lambda reason: self.show_from_tray() if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
-        self.tray.messageClicked.connect(self.show_from_tray)
-        self.tray.show()
-
-    def apply_theme(self) -> None:
-        apply_application_theme(self.settings)
-
-    def send_message(self, text: str) -> None:
-        conversation_id = self.chat_page.current_conversation_id
-        if not conversation_id:
-            return
-        transition = self.presence.observe_user_message(text)
-        self.pet.record_user_interaction(text)
-        if (
-            transition is not None
-            and transition.changed
-            and transition.current == PRESENCE_HOME
-            and transition.previous != PRESENCE_HOME
-        ):
-            self.pet.play_action("welcome_home", transient_seconds=7)
-        self.database.add_message(conversation_id, "user", text)
-        self.chat_page.refresh_conversations(select_id=conversation_id)
-        self._start_reply(conversation_id)
-
-    def open_auto_discussion(self) -> None:
-        if self._auto_discussion_dialog is not None:
-            self._auto_discussion_dialog.show()
-            self._auto_discussion_dialog.raise_()
-            self._auto_discussion_dialog.activateWindow()
-            return
-        dialog = AutoDiscussionDialog(self)
-        self._auto_discussion_dialog = dialog
-        dialog.login_requested.connect(lambda box=dialog: self._begin_codex_login(box))
-        dialog.start_requested.connect(self.start_auto_discussion)
-        dialog.finished.connect(lambda _result, box=dialog: self._clear_auto_discussion_dialog(box))
-        dialog.show()
-        self._check_codex_account(dialog)
-
-    def _clear_auto_discussion_dialog(self, dialog: AutoDiscussionDialog) -> None:
-        if self._auto_discussion_dialog is dialog:
-            self._auto_discussion_dialog = None
-        dialog.deleteLater()
-
-    def _check_codex_account(self, dialog: AutoDiscussionDialog) -> None:
-        dialog.set_checking("Ê≠£Âú®Ê£ÄÊü• Codex ÁôªÂΩïÁä∂ÊÄÅ‚Ä¶")
-        worker = FunctionWorker(self.auto_discussion.check_account)
-
-        def completed(value: object) -> None:
-            if self._auto_discussion_dialog is not dialog:
-                return
-            state = value if isinstance(value, CodexAccountState) else CodexAccountState(False, str(value))
-            dialog.set_account_state(state.ready, state.message)
-
-        def failed(message: str) -> None:
-            if self._auto_discussion_dialog is dialog:
-                dialog.set_account_state(False, message)
-
-        worker.signals.result.connect(completed)
-        worker.signals.error.connect(failed)
-        self._run_worker(worker)
-
-    def _begin_codex_login(self, dialog: AutoDiscussionDialog) -> None:
-        dialog.set_checking("Ê≠£Âú®Âª∫Á´ãÂÆòÊñπ ChatGPT ÁôªÂΩïÈ°µÈù¢‚Ä¶")
-        worker = FunctionWorker(self.auto_discussion.begin_chatgpt_login)
-
-        def completed(value: object) -> None:
-            if self._auto_discussion_dialog is not dialog:
-                return
-            if not isinstance(value, CodexLoginInfo):
-                dialog.set_account_state(False, "Codex ÁôªÂΩïËµÑÊñôÊ†ºÂºè‰∏çÊ≠£Á°ÆÔºåËØ∑ÈáçÊñ∞ÂºÄÂêØÁ®ãÂ∫èÂêéÂÜçËØï„ÄÇ")
-                return
-            dialog.set_login_info(value.verification_url, value.user_code)
-            QDesktopServices.openUrl(QUrl(value.verification_url))
-            self._wait_for_codex_login(dialog)
-
-        def failed(message: str) -> None:
-            if self._auto_discussion_dialog is dialog:
-                dialog.set_account_state(False, message)
-
-        worker.signals.result.connect(completed)
-        worker.signals.error.connect(failed)
-        self._run_worker(worker)
-
-    def _wait_for_codex_login(self, dialog: AutoDiscussionDialog) -> None:
-        worker = FunctionWorker(self.auto_discussion.wait_for_login)
-
-        def completed(value: object) -> None:
-            if self._auto_discussion_dialog is not dialog:
-                return
-            state = value if isinstance(value, CodexAccountState) else CodexAccountState(False, str(value))
-            dialog.set_account_state(state.ready, state.message)
-
-        def failed(message: str) -> None:
-            if self._auto_discussion_dialog is dialog:
-                dialog.set_account_state(False, message)
-
-        worker.signals.result.connect(completed)
-        worker.signals.error.connect(failed)
-        self._run_worker(worker)
-
-    def start_auto_discussion(self, topic: str, mode: str, rounds: int) -> None:
-        if self._discussion_running:
-            return
-        request = DiscussionRequest(topic, mode, rounds).validated()
-        if self._auto_discussion_dialog is not None:
-            self._auto_discussion_dialog.accept()
-
-        title = f"Ê±êÊ±ê √ó CodexÔºö{request.topic[:22]}"
-        conversation_id = self.database.create_conversation(title)
-        self.database.add_message(
-            conversation_id,
-            "user",
-            f"„ÄêËá™Âä®ËÆ®ËÆ∫‰∏ªÈ¢ò„Äë\n{request.topic}\n\nÂõûÂêà‰∏äÈôêÔºö{request.rounds}",
-        )
-        self.chat_page.refresh_conversations(select_id=conversation_id)
-        self._discussion_running = True
-        self.chat_page.set_busy(True, f"Ëá™Âä®ËÆ®ËÆ∫ÂáÜÂ§á‰∏≠ ¬∑ ÂÖ± {request.rounds} ËΩÆ‚Ä¶")
-        worker = AutoDiscussionWorker(self.auto_discussion, request)
-        final_status = {"text": "Ëá™Âä®ËÆ®ËÆ∫Â∑≤ÁªìÊùü„ÄÇ"}
-
-        def message_ready(value: object) -> None:
-            if not isinstance(value, DiscussionMessage):
-                return
-            self.database.add_message(
-                conversation_id,
-                "assistant",
-                f"**{value.speaker}Ôºö**\n\n{value.text}",
-            )
-            self.chat_page.refresh_conversations(select_id=conversation_id)
-            if value.speaker == "Ê±êÊ±ê":
-                self.pet.react_to_text(value.text)
-            elif value.speaker == "Ê±êÊ±ê„ÉªÊï¥ÁêÜ":
-                if self.settings.get("tts.enabled") and not self.settings.get("tts.proactive_only"):
-                    self.speak(value.text)
-            self.chat_page.status_label.setText(
-                f"Á¨¨ {value.round_index}/{value.total_rounds} ËΩÆ ¬∑ {value.speaker} Â∑≤ÂèëË®Ä"
-                if value.speaker != "Ê±êÊ±ê„ÉªÊï¥ÁêÜ"
-                else "Ê≠£Âú®ÂÆåÊàêËÆ®ËÆ∫Êï¥ÁêÜ‚Ä¶"
-            )
-
-        def completed(value: object) -> None:
-            result = value if isinstance(value, DiscussionResult) else None
-            if result is None:
-                return
-            final_status["text"] = (
-                "Ëá™Âä®ËÆ®ËÆ∫Â∑≤ÂÅúÊ≠¢ÔºåÂ∑≤‰øùÁïôÂÆåÊàêÁöÑÂèëË®Ä„ÄÇ"
-                if result.stopped
-                else f"Ëá™Âä®ËÆ®ËÆ∫ÂÆåÊàê ¬∑ {result.completed_rounds} ËΩÆ"
-            )
-
-        def failed(message: str) -> None:
-            final_status["text"] = "Ëá™Âä®ËÆ®ËÆ∫ÂèëÁîüÈîôËØØ„ÄÇ"
-            self.pet.set_expression("worried", transient_seconds=20)
-            self._show_error(message)
-
-        def finished() -> None:
-            self._discussion_running = False
-            self.chat_page.set_busy(False, final_status["text"])
-
-        worker.signals.message.connect(message_ready)
-        worker.signals.result.connect(completed)
-        worker.signals.error.connect(failed)
-        worker.signals.finished.connect(finished)
-        self._run_worker(worker)
-
-    def capture_screen(self) -> None:
-        if self._screen_preview is not None:
-            self._screen_preview.raise_()
-            self._screen_preview.activateWindow()
-            return
-        self.chat_page.screen_button.setEnabled(False)
-        self.statusBar().showMessage("Ê≠£Âú®Ê∫ñÂÇôÊà™ÂèñÊªëÈº†ÊâÄÂú®Ëû¢Âπï‚Ä¶")
-        self._capture_window_was_visible = self.isVisible()
-        self._capture_pet_was_visible = self.pet.isVisible()
-        self.hide()
-        self.pet.hide()
-        QTimer.singleShot(600, self._take_screen_capture)
-
-    def select_file_for_chat(self) -> None:
-        selected, _filter = QFileDialog.getOpenFileName(
-            self,
-            "ÈÄâÊã©Ë¶Å‰∫§ÁªôÊ±êÊ±êËØªÂèñÁöÑÊñá‰ª∂",
-            QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation),
-            FILE_DIALOG_FILTER,
-        )
-        if not selected:
-            return
-        self.chat_page.set_busy(True, "Ê≠£Âú®Êú¨Êú∫Âè™ËØªÊèêÂèñÊñá‰ª∂ÊñáÂ≠ó‚Ä¶")
-        worker = FunctionWorker(self.files.read, selected)
-
-        def completed(value: object) -> None:
-            if not isinstance(value, FileContent):
-                self._show_error("Êñá‰ª∂ËØªÂèñÁªìÊûúÊó†Êïà„ÄÇ")
-                return
-            self.chat_page.set_busy(False)
-            dialog = FilePreviewDialog(value, self)
-            self._file_preview = dialog
-            dialog.accepted.connect(
-                lambda item=value, box=dialog: self.send_file_to_chat(item, box.focus_request())
-            )
-            dialog.finished.connect(lambda _result, box=dialog: self._clear_file_preview(box))
-            dialog.open()
-
-        def failed(message: str) -> None:
-            self._show_error(message)
-
-        worker.signals.result.connect(completed)
-        worker.signals.error.connect(failed)
-        worker.signals.finished.connect(lambda: self.chat_page.set_busy(False))
-        self._run_worker(worker)
-
-    def _clear_file_preview(self, dialog: FilePreviewDialog) -> None:
-        if self._file_preview is dialog:
-            self._file_preview = None
-        dialog.deleteLater()
-
-    def send_file_to_chat(self, content: FileContent, focus: str) -> None:
-        self.send_message(build_file_prompt(content, focus))
-
-    def select_image_for_chat(self) -> None:
-        selected, _filter = QFileDialog.getOpenFileName(
-            self,
-            "ÈÄâÊã©Ë¶Å‰∫§ÁªôÊ±êÊ±êÊü•ÁúãÁöÑÂõæÁâá",
-            QStandardPaths.writableLocation(QStandardPaths.StandardLocation.PicturesLocation),
-            IMAGE_DIALOG_FILTER,
-        )
-        if selected:
-            self._prepare_image_file(selected)
-
-    def receive_image_paths(self, paths: list[str]) -> None:
-        if not paths:
-            return
-        if len(paths) > 1:
-            self.statusBar().showMessage("ÁõÆÂâçÊØèÊ¨°ÂàÜÊûê‰∏ÄÂº†ÂõæÁâáÔºåÂ∑≤ÈÄâÂèñÊãñÂÖ•ÁöÑÁ¨¨‰∏ÄÂº†„ÄÇ", 5000)
-        self._prepare_image_file(paths[0])
-
-    def receive_clipboard_image(self, image: object) -> None:
-        if not isinstance(image, QImage):
-            self._show_error("Ââ™Ë¥¥ÊùøÂõæÁâáÊ†ºÂºèÊó†Êïà„ÄÇ")
-            return
-        try:
-            prepared = self.images.prepare_image(image, "clipboard.png", prefer_png=True)
-        except ImageReadError as exc:
-            self._show_error(str(exc))
-            return
-        self._open_image_preview(prepared)
-
-    def _prepare_image_file(self, selected: str) -> None:
-        self.chat_page.set_busy(True, "Ê≠£Âú®Êú¨Êú∫ËØªÂèñÂπ∂Áº©ÊîæÂõæÁâá‚Ä¶")
-        worker = FunctionWorker(self.images.read_file, selected)
-
-        def completed(value: object) -> None:
-            if not isinstance(value, PreparedImage):
-                self._show_error("ÂõæÁâáËØªÂèñÁªìÊûúÊó†Êïà„ÄÇ")
-                return
-            self.chat_page.set_busy(False)
-            self._open_image_preview(value)
-
-        worker.signals.result.connect(completed)
-        worker.signals.error.connect(self._show_error)
-        worker.signals.finished.connect(lambda: self.chat_page.set_busy(False))
-        self._run_worker(worker)
-
-    def _open_image_preview(self, image: PreparedImage) -> None:
-        if self._image_preview is not None:
-            self._image_preview.close()
-        provider_id = str(self.settings.get("api.provider", "deepseek"))
-        dialog = ImagePreviewDialog(
-            image,
-            provider_template(provider_id).label,
-            provider_supports_image_input(provider_id),
-            self.chat_page.input.toPlainText().strip(),
-            self,
-        )
-        self._image_preview = dialog
-        dialog.accepted.connect(
-            lambda item=image, box=dialog: self.send_image_to_chat(item, box.focus_request())
-        )
-        dialog.finished.connect(lambda _result, box=dialog: self._clear_image_preview(box))
-        dialog.open()
-
-    def _clear_image_preview(self, dialog: ImagePreviewDialog) -> None:
-        if self._image_preview is dialog:
-            self._image_preview = None
-        dialog.deleteLater()
-
-    def send_image_to_chat(self, image: PreparedImage, focus: str) -> None:
-        self.chat_page.input.clear()
-        prompt = focus or "ËØ∑‰ªîÁªÜÁúãÁúãËøôÂº†ÂõæÁâáÔºåÂëäËØâÊàë‰Ω†ËßÇÂØüÂà∞ÁöÑÈáçÁÇπ„ÄÇ"
-        self._submit_prepared_image(image, prompt, f"ÂõæÁâáÈôÑ‰ª∂Ôºö{image.name}")
-
-    def save_latest_reply(self) -> None:
-        conversation_id = self.chat_page.current_conversation_id
-        rows = self.database.messages(conversation_id) if conversation_id else []
-        latest = next((row["content"] for row in reversed(rows) if row["role"] == "assistant"), "")
-        if not latest:
-            self._show_info("Ê≤°ÊúâÂèØ‰øùÂ≠òÁöÑÂõûÂ§ç", "ÁõÆÂâçÂØπËØùËøòÊ≤°ÊúâÊ±êÊ±êÁöÑÂõûÂ§ç„ÄÇ")
-            return
-        documents = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
-        selected, _filter = QFileDialog.getSaveFileName(
-            self,
-            "Â∞ÜÊ±êÊ±êÁöÑÂõûÂ§çÂè¶Â≠ò‰∏∫",
-            str(Path(documents) / "xixi-reply.md"),
-            "Markdown (*.md);;Á∫ØÊñáÂ≠ó (*.txt)",
-        )
-        if not selected:
-            return
-        try:
-            Path(selected).write_text(str(latest), encoding="utf-8")
-        except OSError as exc:
-            self._show_error(f"Êó†Ê≥ï‰øùÂ≠òÊñá‰ª∂Ôºö{exc}")
-            return
-        self.statusBar().showMessage(f"Ê±êÊ±êÁöÑÂõûÂ§çÂ∑≤‰øùÂ≠òÂà∞ {selected}", 5000)
-
-    def _take_screen_capture(self) -> None:
-        application, title = foreground_window()
-        if application and self.activity.is_excluded(application, title):
-            self._restore_after_capture()
-            self.chat_page.screen_button.setEnabled(True)
-            self.statusBar().clearMessage()
-            self._show_info("Â∑≤‰øùË≠∑ÊïèÊÑüÁï´Èù¢", "ÁõÆÂâçË¶ñÁ™óÁ¨¶ÂêàÊïèÊÑüÊáâÁî®ÊàñÊ®ôÈ°åÊéíÈô§Ë¶èÂâáÔºåÂõ†Ê≠§Ê≤íÊúâÊà™Âúñ„ÄÇ")
-            return
-        screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
-        screenshot = screen.grabWindow(0) if screen is not None else QPixmap()
-        self._restore_after_capture()
-        self.chat_page.screen_button.setEnabled(True)
-        self.statusBar().clearMessage()
-        if screenshot.isNull():
-            self._show_error("ÁÑ°Ê≥ïÊà™ÂèñÁõÆÂâçËû¢ÂπïÔºåÂèØËÉΩÊòØÂÆâÂÖ®Ê°åÈù¢ÊàñËû¢ÂπïÊö´ÊôÇ‰∏çÂèØÁî®„ÄÇ")
-            return
-        provider_id = str(self.settings.get("api.provider", "deepseek"))
-        dialog = ScreenPreviewDialog(
-            screenshot,
-            application,
-            title,
-            provider_template(provider_id).label,
-            provider_supports_image_input(provider_id),
-            self,
-        )
-        self._screen_preview = dialog
-        dialog.accepted.connect(
-            lambda image=screenshot, app=application, window_title=title, box=dialog:
-            self._analyze_screen_capture(image, app, window_title, box.focus_request())
-        )
-        dialog.finished.connect(lambda _result: self._clear_screen_preview(dialog))
-        dialog.open()
-
-    def _restore_after_capture(self) -> None:
-        if self._capture_window_was_visible:
-            self.showNormal()
-            self.raise_()
-            self.activateWindow()
-        if self._capture_pet_was_visible and self.settings.get("desktop_pet.enabled", True):
-            self.pet.show_pet()
-
-    def _clear_screen_preview(self, dialog: ScreenPreviewDialog) -> None:
-        if self._screen_preview is dialog:
-            self._screen_preview = None
-        dialog.deleteLater()
-
-    def _analyze_screen_capture(self, screenshot: QPixmap, application: str, title: str, focus: str) -> None:
-        try:
-            image = self.images.prepare_image(
-                screenshot.toImage(), "screen-capture.png", prefer_png=True
-            )
-        except ImageReadError as exc:
-            self._show_error(str(exc))
-            return
-        parts = [
-            "ÊàëÊâãÂä®Á°ÆËÆ§ËÆ©‰Ω†Êü•ÁúãËøôÂº†Â±èÂπïÊà™Âõæ„ÄÇ",
-            f"ÂâçÊôØÂ∫îÁî®Ôºö{application or 'Êú™Áü•'}",
-        ]
-        if title:
-            parts.append(f"Á™óÂè£Ê†áÈ¢òÔºö{title}")
-        if focus:
-            parts.append(f"ËØ∑ÁâπÂà´ÁïôÊÑèÔºö{focus}")
-        parts.append("ËØ∑Âè™Ê†πÊçÆÊà™Âõæ‰∏≠ÂÆûÈôÖÂèØËßÅÁöÑÂÜÖÂÆπÂõûÁ≠îÔºõÁúã‰∏çÊ∏ÖÊ•öÊó∂ËØ∑ÊòéÁ°ÆËØ¥ÊòéÔºå‰∏çË¶ÅÁåúÊµã„ÄÇ")
-        self._submit_prepared_image(image, "\n".join(parts), "Â±èÂπïÊà™Âõæ")
-
-    def _submit_prepared_image(self, image: PreparedImage, prompt: str, source_label: str) -> None:
-        provider_id = str(self.settings.get("api.provider", "deepseek"))
-        if not provider_supports_image_input(provider_id):
-            self._analyze_image_with_ocr(image, prompt, source_label)
-            return
-        conversation_id = self.chat_page.current_conversation_id
-        if not conversation_id:
-            return
-        display = f"{prompt}\n\n[{source_label}ÔºàÂéüÂõæ‰ªÖÊú¨Ê¨°ÂèëÈÄÅÔºåÊú™‰øùÂ≠òÔºâ]"
-        self.pet.record_user_interaction(prompt)
-        self.database.add_message(conversation_id, "user", display)
-        self.chat_page.refresh_conversations(select_id=conversation_id)
-        self._start_reply(conversation_id, image=image, image_prompt=prompt)
-
-    def _analyze_image_with_ocr(
-        self,
-        image: PreparedImage,
-        prompt: str,
-        source_label: str,
-    ) -> None:
-        self.chat_page.set_busy(True, "ÂΩìÂâçÊ®°Âûã‰∏çÊé•Êî∂ÂõæÁâáÔºåÊ≠£Âú®‰ΩøÁî® Windows Êú¨Êú∫ OCR‚Ä¶")
-        worker = FunctionWorker(self.screen_ocr.extract_text, image.data)
-        forwarded = {"value": False}
-
-        def completed(value: object) -> None:
-            recognized = str(value).strip()
-            if not recognized:
-                self._show_info(
-                    "Ê≤íÊúâËæ®Ë≠òÂà∞ÊñáÂ≠ó",
-                    "ÂΩìÂâçÊ®°Âûã‰∏çÊîØÊåÅÂéüÂõæËæìÂÖ•ÔºåËÄå‰∏îÊú¨Êú∫ OCR Ê≤°ÊúâËæ®ËØÜÂà∞ÊñáÂ≠ó„ÄÇÂèØÂàáÊç¢Âà∞ GPT„ÄÅGemini Êàñ Claude ÂêéÈáçÊñ∞ÂèëÈÄÅÂõæÁâá„ÄÇ",
-                )
-                return
-            parts = [
-                prompt,
-                f"„Äê{source_label}ÔºõÂéüÂõæÊ≤°Êúâ‰∏ä‰º†„Äë",
-            ]
-            parts.extend(
-                (
-                    "Windows Êú¨Êú∫ OCR ËØÜÂà´Âà∞ÁöÑÂèØËßÅÊñáÂ≠óÔºö",
-                    recognized,
-                    "ËØ∑Ê†πÊçÆËøô‰∫õÂèØËßÅÊñáÂ≠óÂçèÂä©ÊàëÔºõÂ¶ÇÊûú‰ø°ÊÅØ‰∏çË∂≥ÔºåËØ∑ÊòéÁ°ÆËØ¥ÊòéÔºå‰∏çË¶ÅÁåúÊµãÊà™Âõæ‰∏≠Êú™ËØÜÂà´Âá∫ÁöÑÂõæÂÉèÂÜÖÂÆπ„ÄÇ",
-                )
-            )
-            forwarded["value"] = True
-            self.chat_page.set_busy(False)
-            self.send_message("\n".join(parts))
-
-        def failed(message: str) -> None:
-            self._show_error(f"Êú¨Ê©ü OCR Â§±ÊïóÔºö{message}")
-
-        def finished() -> None:
-            if not forwarded["value"]:
-                self.chat_page.set_busy(False)
-
-        worker.signals.result.connect(completed)
-        worker.signals.error.connect(failed)
-        worker.signals.finished.connect(finished)
-        self._run_worker(worker)
-
-    def _start_reply(
-        self,
-        conversation_id: int,
-        *,
-        image: PreparedImage | None = None,
-        image_prompt: str = "",
-    ) -> None:
-        self._request_generation += 1
-        token = self._request_generation
-        self.chat_page.set_busy(True, "AI Ê≠£Âú®ÊÄùËÄÉ‚Ä¶")
-        worker = (
-            FunctionWorker(self.chat_service.reply_with_image, conversation_id, image_prompt, image)
-            if image is not None
-            else FunctionWorker(self.chat_service.reply, conversation_id)
-        )
-
-        def completed(value: object) -> None:
-            if token != self._request_generation:
-                return
-            reply = value if isinstance(value, ChatReply) else ChatReply(str(value), "neutral")
-            text = reply.text
-            self.database.add_message(conversation_id, "assistant", text)
-            self.chat_page.refresh_conversations(select_id=conversation_id)
-            self._apply_pet_emotion(reply.emotion, text)
-            if self.settings.get("tts.enabled") and not self.settings.get("tts.proactive_only"):
-                self.speak(text, reply.emotion)
-
-        def failed(message: str) -> None:
-            if token == self._request_generation:
-                self.pet.set_expression("worried", transient_seconds=20)
-                self._show_error(message)
-
-        def finished() -> None:
-            if token == self._request_generation:
-                self.chat_page.set_busy(False)
-
-        worker.signals.result.connect(completed)
-        worker.signals.error.connect(failed)
-        worker.signals.finished.connect(finished)
-        self._run_worker(worker)
-
-    def stop_generation(self) -> None:
-        if self._discussion_running:
-            self.auto_discussion.request_stop()
-            self.chat_page.status_label.setText("Ê≠£Âú®ÂÅúÊ≠¢Ëá™Âä®ËÆ®ËÆ∫ÔºõÂΩìÂâçËØ∑Ê±ÇÁªìÊùüÂêé‰∏ç‰ºöÁªßÁª≠‰∏ã‰∏ÄËΩÆ‚Ä¶")
-            worker = FunctionWorker(self.auto_discussion.interrupt_active_turn)
-            self._run_worker(worker)
-            return
-        # httpx cannot safely abort its worker thread; invalidate its result instead.
-        self._request_generation += 1
-        self.chat_page.set_busy(False, "Â∑≤ÂÅúÊ≠¢ÔºõÈÄæÊôÇÂâçÁöÑÂõûË¶ÜÂ∞áË¢´ÂøΩÁï•„ÄÇ")
-
-    def regenerate(self) -> None:
-        conversation_id = self.chat_page.current_conversation_id
-        rows = self.database.messages(conversation_id)
-        if not rows or not any(row["role"] == "user" for row in rows):
-            return
-        latest_user = next((row for row in reversed(rows) if row["role"] == "user"), None)
-        if latest_user is not None and "ÂéüÂõæ‰ªÖÊú¨Ê¨°ÂèëÈÄÅÔºåÊú™‰øùÂ≠ò" in latest_user["content"]:
-            self._show_info("ÈúÄË¶ÅÈáçÊñ∞ÈôÑÂä†ÂõæÁâá", "‰∏∫‰øùÊä§ÈöêÁßÅÔºåÂéüÂõæÊ≤°Êúâ‰øùÂ≠òÂú®ËÅäÂ§©ËÆ∞ÂΩï‰∏≠ÔºõËØ∑ÈáçÊñ∞Ë¥¥‰∏äÊàñÈÄâÊã©ÂõæÁâá„ÄÇ")
-            return
-        if rows[-1]["role"] == "assistant":
-            self.database.execute("DELETE FROM messages WHERE id=?", (rows[-1]["id"],))
-        self.chat_page.refresh_messages()
-        self._start_reply(conversation_id)
-
-    def new_conversation(self) -> None:
-        new_id = self.database.create_conversation()
-        self.chat_page.refresh_conversations(select_id=new_id)
-
-    def delete_conversation(self, conversation_id: int) -> None:
-        if QMessageBox.question(self, "Âà™Èô§Â∞çË©±", "Á¢∫ÂÆöÂà™Èô§Ê≠§Â∞çË©±ÂèäÂÖ∂ÊâÄÊúâË®äÊÅØÔºü") == QMessageBox.StandardButton.Yes:
-            self.database.delete_conversation(conversation_id)
-            self.chat_page.refresh_conversations()
-
-    def clear_conversation(self, conversation_id: int) -> None:
-        if conversation_id and QMessageBox.question(self, "Ê∏ÖÈô§Â∞çË©±", "Á¢∫ÂÆöÊ∏ÖÈô§ÁõÆÂâçÊâÄÊúâË®äÊÅØÔºü") == QMessageBox.StandardButton.Yes:
-            self.database.clear_messages(conversation_id)
-            self.chat_page.refresh_messages()
-
-    def _proactive_ready(
-        self, message: str, reason: str, emotion: str, content_kind: str
-    ) -> None:
-        LOGGER.info("‰∏ªÂãïË®äÊÅØÂ∑≤Áî¢ÁîüÔºåÂéüÂõ†=%s", reason)
-        self.chat_page.refresh_conversations()
-        if content_kind == CONTENT_DIALOGUE:
-            self.notification.notify(self.settings.get("persona.name"), message)
-        self._apply_pet_emotion(emotion, message)
-        if self.settings.get("tts.enabled") and content_kind == CONTENT_DIALOGUE:
-            self.speak(message, emotion)
-
-    def _game_changed(self, game_name: str, outfit_theme: str) -> None:
-        outfit_enabled = bool(self.settings.get("activity.game_outfit_enabled", True))
-        self.pet.set_outfit(outfit_theme if outfit_enabled and game_name else "")
-        if (
-            not game_name
-            or self.presence.is_away
-            or not self.settings.get("activity.game_chat_enabled", True)
-        ):
-            return
-        cooldown = max(15, int(self.settings.get("activity.game_chat_cooldown_minutes", 180)))
-        last = self._game_chat_last.get(game_name, 0.0)
-        if time.monotonic() - last < cooldown * 60:
-            return
-        QTimer.singleShot(45_000, lambda name=game_name: self._maybe_chat_about_game(name))
-
-    def _maybe_chat_about_game(self, game_name: str) -> None:
-        game = self.activity.current_game
-        if (
-            game is None
-            or game.display_name != game_name
-            or self.presence.is_away
-            or not self.settings.get("activity.game_chat_enabled", True)
-            or not self.scheduler.allowed()
-        ):
-            return
-        cooldown = max(15, int(self.settings.get("activity.game_chat_cooldown_minutes", 180)))
-        last = self._game_chat_last.get(game_name, 0.0)
-        if time.monotonic() - last < cooldown * 60:
-            return
-        self._game_chat_last[game_name] = time.monotonic()
-        self.scheduler.trigger(f"Ê∏∏ÊàèËØÜÂà´Ôºö‰ªìÈú≤Ê≠£Âú®Áé©„Ää{game_name}„Äã")
-
-    def _apply_pet_emotion(self, emotion: str, fallback_text: str = "") -> None:
-        if emotion not in PET_STATES:
-            self.pet.react_to_text(fallback_text)
-            return
-        duration = 0 if emotion == "sleepy" else (8 if emotion in ACTION_STATES else 25)
-        self.pet.set_expression(emotion, transient_seconds=duration)
-
-    def speak(self, text: str, emotion: str = "neutral") -> None:
-        self.tts.speak(text, emotion)
-
-    def test_connection(self) -> None:
-        provider_id = str(self.settings.get("api.provider", "deepseek"))
-        self.statusBar().showMessage(f"Ê≠£Âú®ÊµãËØï {provider_template(provider_id).label} ËøûÁ∫ø‚Ä¶")
-        worker = FunctionWorker(self.chat_service.test_connection)
-        worker.signals.result.connect(lambda value: self._show_info("ÈÄ£Á∑öÊàêÂäü", str(value)))
-        worker.signals.error.connect(self._show_error)
-        worker.signals.finished.connect(lambda: self.statusBar().clearMessage())
-        self._run_worker(worker)
-
-    def _run_worker(self, worker: Any) -> None:
-        """Keep QRunnable alive until its queued Qt signals have completed."""
-        worker.setAutoDelete(False)
-        self._workers.add(worker)
-        worker.signals.done.connect(self._release_worker)
-        self.pool.start(worker)
-
-    def _release_worker(self, worker: object) -> None:
-        self._workers.discard(worker)
-
-    def _show_info(self, title: str, message: str) -> None:
-        self._show_async_message(QMessageBox.Icon.Information, title, message)
-
-    def _show_error(self, message: str) -> None:
-        LOGGER.error("%s", message)
-        self._show_async_message(QMessageBox.Icon.Warning, DISPLAY_NAME, message)
-
-    def _show_async_message(self, icon: QMessageBox.Icon, title: str, message: str) -> None:
-        """Open without a nested event loop, avoiding worker teardown races."""
-        dialog = QMessageBox(self)
-        dialog.setIcon(icon)
-        dialog.setWindowTitle(title)
-        dialog.setText(message)
-        dialog.setStandardButtons(QMessageBox.StandardButton.Ok)
-        self._dialogs.add(dialog)
-        dialog.finished.connect(lambda _result, box=dialog: self._dialogs.discard(box))
-        dialog.open()
-
-    def _settings_saved(self) -> None:
-        self.setWindowTitle(f"{self.settings.get('persona.name')} ¬∑ {DISPLAY_NAME}")
-        self.activity.refresh_config()
-        self._activity_changed(self.activity.state)
-        self.pet.refresh_config()
-        game = self.activity.current_game
-        self.pet.set_outfit(
-            game.outfit_theme
-            if game is not None and self.settings.get("activity.game_outfit_enabled", True)
-            else ""
-        )
-        self.chat_page.reload_background()
-        self.chat_page.reload_provider_selector()
-        self.chat_page.reload_model_selector()
-        self.pet_action.setText("Èö±ËóèÊ°åÂØµ" if self.pet.isVisible() else "È°ØÁ§∫Ê°åÂØµ")
-        self.apply_theme()
-
-    def switch_model(self, model_id: str) -> None:
-        model_id = model_id.strip()
-        provider_id = str(self.settings.get("api.provider", "deepseek"))
-        if not model_id or model_id == profile_value(self.settings, provider_id, "model"):
-            return
-        self.settings.set(f"api.profiles.{provider_id}.model", model_id, save=False)
-        self.settings.set("api.model", model_id)
-        self.settings_page.set_model_selection(model_id)
-        self.statusBar().showMessage(f"ÂõûÂ§çÊ®°ÂûãÂ∑≤ÂàáÊç¢‰∏∫ {model_id}Ôºõ‰∏ã‰∏ÄÊ¨°ÂõûÂ§çÁîüÊïà„ÄÇ", 4000)
-
-    def switch_provider(self, provider_id: str) -> None:
-        provider_id = provider_id.strip()
-        if not provider_id or provider_id == self.settings.get("api.provider", "deepseek"):
-            return
-        template = provider_template(provider_id)
-        base_url = profile_value(self.settings, provider_id, "base_url")
-        model_id = profile_value(self.settings, provider_id, "model")
-        self.settings.set("api.provider", provider_id, save=False)
-        self.settings.set("api.base_url", base_url, save=False)
-        self.settings.set("api.model", model_id)
-        self.settings_page.set_provider_selection(provider_id)
-        self.chat_page.reload_provider_selector()
-        self.chat_page.reload_model_selector()
-        self.statusBar().showMessage(
-            f"API Âπ≥Âè∞Â∑≤ÂàáÊç¢‰∏∫ {template.label}ÔºõÊ®°Âûã‰∏∫ {model_id}„ÄÇ",
-            5000,
-        )
-
-    def toggle_pause(self) -> None:
-        paused = not bool(self.settings.get("proactive.paused"))
-        self.settings.set("proactive.paused", paused)
-        self.pause_action.setText("ÊÅ¢Âæ©‰∏ªÂãïË®äÊÅØ" if paused else "Êö´ÂÅú‰∏ªÂãïË®äÊÅØ")
-        self.statusBar().showMessage("‰∏ªÂãïË®äÊÅØÂ∑≤Êö´ÂÅú" if paused else "‰∏ªÂãïË®äÊÅØÂ∑≤ÊÅ¢Âæ©", 3000)
-
-    def toggle_quiet(self) -> None:
-        quiet = not bool(self.settings.get("quiet.manual"))
-        self.settings.set("quiet.manual", quiet)
-        self.quiet_action.setText("ÈóúÈñâÂãøÊìæÊ®°Âºè" if quiet else "ÈñãÂïüÂãøÊìæÊ®°Âºè")
-        self.statusBar().showMessage("ÂãøÊìæÊ®°ÂºèÂ∑≤ÈñãÂïü" if quiet else "ÂãøÊìæÊ®°ÂºèÂ∑≤ÈóúÈñâ", 3000)
-
-    def toggle_activity(self) -> None:
-        enabled = not bool(self.settings.get("activity.enabled", False))
-        self.settings.set("activity.enabled", enabled)
-        self.activity.refresh_config()
-        if enabled:
-            self.activity.sample()
-        self.activity_action.setText("Êö´ÂÅúÊ¥ªÂãïÊÑüÁü•" if enabled else "ÈñãÂïüÊ¥ªÂãïÊÑüÁü•")
-        message = "Ê¥ªÂãïÊÑüÁü•Â∑≤ÈñãÂïüÔºà‰ªÖ‰øùÂ≠ò‰∫éÂÜÖÂ≠òÔºâ" if enabled else "Ê¥ªÂãïÊÑüÁü•Â∑≤ÈóúÈñâ"
-        self.statusBar().showMessage(message, 4000)
-
-    def _activity_changed(self, message: str) -> None:
-        self.settings_page.set_activity_status(message)
-        self.observation_indicator.setText(message)
-        if "ÊïèÊÑü" in message or "Â§±Ë¥•" in message or "Â§±Êïó" in message:
-            color = "#A44B4B"
-        elif "Ê≠£Âú®" in message or "Â∑≤ËÆ∞ÂΩï" in message or "Â∑≤Ë®òÈåÑ" in message:
-            color = "#C65F36"
-        elif "ÂÖ≥Èó≠" in message or "ÈóúÈñâ" in message:
-            color = "#607985"
-        else:
-            color = "#2A6B8A"
-        self.observation_indicator.setStyleSheet(
-            f"padding: 3px 8px; color: {color}; background: rgba(255,255,255,0.42); border-radius: 7px;"
-        )
-        if hasattr(self, "tray"):
-            self.tray.setToolTip(f"{DISPLAY_NAME}\n{message}")
-
-    def pick_observation_target(self) -> None:
-        self.statusBar().showMessage("‰∏ªÁ™óÂè£Â∞ÜÊöÇÊó∂ÈöêËóèÔºåÂπ∂ÈÄâÂèñÂéüÊú¨‰Ωç‰∫éÂâçÂè∞ÁöÑÂ∫îÁî®‚Ä¶", 2500)
-        self.hide()
-        QTimer.singleShot(1200, self._finish_observation_target_pick)
-
-    def _finish_observation_target_pick(self) -> None:
-        application, title = foreground_window()
-        self.show_from_tray()
-        self.nav.setCurrentRow(3)
-        if not application:
-            self._show_info("Êú™ÈÄâÂèñÂ∫îÁî®", "Ê≤°ÊúâÊ£ÄÊµãÂà∞ÂèØËØªÂèñÁöÑÂâçÂè∞Â∫îÁî®ÔºåËØ∑ÂÜçËØï‰∏ÄÊ¨°„ÄÇ")
-            return
-        if self.activity.is_excluded(application, title):
-            self._show_info("Â∑≤‰øùÊä§ÊïèÊÑüÂ∫îÁî®", "ËØ•Â∫îÁî®ÊàñÁ™óÂè£Ê†áÈ¢òÁ¨¶ÂêàÊéíÈô§ËßÑÂàôÔºå‰∏çËÉΩÂä†ÂÖ•ËßÇÂØüÂêçÂçï„ÄÇ")
-            return
-        if "deepseekcompanion" in application.replace(" ", "").casefold():
-            self._show_info("Êú™ÈÄâÂèñÂ∫îÁî®", "‰∏çËÉΩÊääÊ±êÊ±êËá™Â∑±ÁöÑÁ™óÂè£Âä†ÂÖ•ËßÇÂØüÂêçÂçï„ÄÇ")
-            return
-        self.settings_page.add_observation_target(application)
-        self.statusBar().showMessage(
-            f"Â∑≤ÈÄâÊã© {application}ÔºõÊ£ÄÊü•ËÆæÁΩÆÂêéÊåâ‚ÄúÂÇ®Â≠òÂÖ®ÈÉ®ËÆæÁΩÆ‚ÄùÂç≥ÂèØÂºÄÂßã„ÄÇ", 6000
-        )
-
-    def toggle_pet(self) -> None:
-        if self.pet.isVisible():
-            self.pet.hide()
-            self.settings.set("desktop_pet.enabled", False)
-            self.pet_action.setText("È°ØÁ§∫Ê°åÂØµ")
-            self.statusBar().showMessage("Ê±êÊ±êÊ°åÂØµÂ∑≤Èö±ËóèÔºåÂèØÂæûÁ≥ªÁµ±Âå£ÂÜçÊ¨°Âè´Â•πÂá∫‰æÜ„ÄÇ", 4000)
-        else:
-            self.settings.set("desktop_pet.enabled", True)
-            self.pet.show_pet()
-            self.pet_action.setText("Èö±ËóèÊ°åÂØµ")
-            self.statusBar().showMessage("Ê±êÊ±êÊ°åÂØµÂ∑≤Âá∫ÁèæÂú®Ê°åÈù¢„ÄÇ", 3000)
-
-    def _pet_hidden(self) -> None:
-        self.settings.set("desktop_pet.enabled", False)
-        self.pet_action.setText("È°ØÁ§∫Ê°åÂØµ")
-
-    def open_settings(self) -> None:
-        self.show_from_tray()
-        self.settings_page.load()
-        self.nav.setCurrentRow(3)
-
-    def show_from_tray(self) -> None:
-        # Reveal first. Database/UI refresh work must never prevent the native
-        # window from being restored when launched or clicked in the tray.
-        self.show()
-        self.showNormal()
-        self.setVisible(True)
-        screen = self.screen() or QGuiApplication.primaryScreen()
-        if screen is not None and not screen.availableGeometry().intersects(self.frameGeometry()):
-            target = screen.availableGeometry().center() - self.rect().center()
-            self.move(target)
-        self.raise_()
-        self.activateWindow()
-        restore_native_window(self)
-        LOGGER.info(
-            "‰∏ªË¶ñÁ™óÂ∑≤ÂñöÂõû visible=%s minimized=%s geometry=%s",
-            self.isVisible(),
-            self.isMinimized(),
-            self.geometry().getRect(),
-        )
-        QTimer.singleShot(0, self._refresh_after_show)
-
-    def _refresh_after_show(self) -> None:
-        self.nav.setCurrentRow(0)
-        try:
-            self.chat_page.refresh_messages()
-            self.chat_page.scroll_to_latest()
-        except Exception:
-            LOGGER.exception("‰∏ªË¶ñÁ™óÂ∑≤È°ØÁ§∫Ôºå‰ΩÜÈáçÊñ∞Êï¥ÁêÜËÅäÂ§©Ë®òÈåÑÊôÇÁôºÁîüÈåØË™§")
-            self.statusBar().showMessage("ËÅäÂ§©Ë®òÈåÑÈáçÊñ∞Êï¥ÁêÜÂ§±ÊïóÔºõË¶ñÁ™ó‰ªçÂèØÁπºÁ∫å‰ΩøÁî®„ÄÇ", 5000)
-
-    def closeEvent(self, event: QCloseEvent) -> None:
-        self.settings.set("general.window_width", self.width(), save=False)
-        self.settings.set("general.window_height", self.height(), save=False)
-        self.settings.save()
-        if self._really_quit or not self.settings.get("general.close_to_tray", True):
-            self.pet.persist_position()
-            self.pet.hide()
-            self.scheduler.stop()
-            self.activity.stop()
-            self.tts.shutdown()
-            self.auto_discussion.close()
-            event.accept()
-            if not self._really_quit:
-                QApplication.quit()
-        else:
-            event.ignore()
-            self.hide()
-            self.tray.showMessage(DISPLAY_NAME, "‰ªçÂú®ËÉåÊôØÂü∑Ë°åÊéíÁ®ãËàáÈñíÁΩÆÂÅµÊ∏¨„ÄÇ", QSystemTrayIcon.MessageIcon.Information, 4000)
-
-    def quit_application(self) -> None:
-        self._really_quit = True
-        self.pet.persist_position()
-        self.pet.hide()
-        self.scheduler.stop()
-        self.activity.stop()
-        self.tts.shutdown()
-        self.auto_discussion.close()
-        self.tray.hide()
-        QApplication.quit()
+        icon_path = Path(__file__).resolve().parents[1] / "resources" / "whale-icon.ic€O<Í⁄$z{-ÆÈ‹j◊ùô]\õà\úŸYYà\úŸYö\’ò[Y
+
+H[ŸHU[YJ
+BÇàYàÿY
+Ÿ[äHOàõ€ôNÇàõ›öY\ó⁄YH›äŸ[ãúŸ][ô‹ÀôŸ]
+ò\Kúõ›öY\àãôY\ŸYZ»äJBàõ›öY\ó⁄[ô^HŸ[ãúõ›öY\ãôö[ô]Jõ›öY\ó⁄Y
+BàŸ[ãúõ›öY\ãòõÿ⁄‘⁄Y€ò[ ùYJBàŸ[ãúõ›öY\ãúŸ]›\úô[ù[ô^
+X^
+õ›öY\ó⁄[ô^
+JBàŸ[ãúõ›öY\ãòõÿ⁄‘⁄Y€ò[ ò[ŸJBàŸ[ãó€ÿY‹õ›öY\ó‹õŸö[Jõ›öY\ó⁄Y
+BàŸ[ãù[\\ò]\ôKúŸ]ò[YJõÿ]
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ò\Kù[\\ò]\ôHäJJBàŸ[ãõX^›⁄Ÿ[úÀúŸ]ò[YJ[ù
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ò\KõX^›⁄Ÿ[ú»äJJBàŸ[ãù[Y[›]úŸ]ò[YJ[ù
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ò\Kù[Y[›]äJJBàŸ[ãòZW€ò[YKúŸ]^
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ú\ú€€òKõò[YHäJBàŸ[ãù\Ÿ\ó€ò[YKúŸ]^
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ú\ú€€òKù\Ÿ\ó€ò[YHäJBàŸ[ãõ[ô›XYŸKúŸ]^
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ú\ú€€òKõ[ô›XYŸHäJBàŸ[ãúﬁ\›[W‹õ€\úŸ]Z[ï^
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ú\ú€€òKúﬁ\›[W‹õ€\äJBàŸ[ãúõÿX›]ôW‹õ€\úŸ]Z[ï^
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ú\ú€€òKúõÿX›]ôW‹õ€\äJBàŸ[ãúõÿX›]ôWŸ[òXõYúŸ]⁄X⁄ŸY
+õ€€
+Ÿ[ãúŸ][ô‹ÀôŸ]
+úõÿX›]ôKô[òXõYäJJBàŸ[ãöYWŸ[òXõYúŸ]⁄X⁄ŸY
+õ€€
+Ÿ[ãúŸ][ô‹ÀôŸ]
+úõÿX›]ôKöYWŸ[òXõYäJJBàŸ[ãöYW€Z[ù]\ÀúŸ]ò[YJ[ù
+Ÿ[ãúŸ][ô‹ÀôŸ]
+úõÿX›]ôKöYW€Z[ù]\»äJJBàŸ[ãú›\ù\Ÿ[òXõYúŸ]⁄X⁄ŸY
+õ€€
+Ÿ[ãúŸ][ô‹ÀôŸ]
+úõÿX›]ôKú›\ù\Ÿ[òXõYäJJBàŸ[ãú›\ù\ÿ€€€›€ãúŸ]ò[YJ[ù
+Ÿ[ãúŸ][ô‹ÀôŸ]
+úõÿX›]ôKú›\ù\ÿ€€€›€ó€Z[ù]\»ãç
+JJBàŸ[ãúò[ô€WŸ[òXõYúŸ]⁄X⁄ŸY
+õ€€
+Ÿ[ãúŸ][ô‹ÀôŸ]
+úõÿX›]ôKúò[ô€WŸ[òXõYäJJBàŸ[ãúò[ô€W‹›\ùúŸ][YJŸ[ãó›[YJŸ[ãúŸ][ô‹ÀôŸ]
+úõÿX›]ôKúò[ô€W‹›\ùäJJBàŸ[ãúò[ô€WŸ[ôúŸ][YJŸ[ãó›[YJŸ[ãúŸ][ô‹ÀôŸ]
+úõÿX›]ôKúò[ô€WŸ[ôäJJBàŸ[ãúò[ô€W€Z[ãúŸ]ò[YJ[ù
+Ÿ[ãúŸ][ô‹ÀôŸ]
+úõÿX›]ôKúò[ô€W€Z[ó€Z[ù]\»äJJBàŸ[ãúò[ô€W€X^úŸ]ò[YJ[ù
+Ÿ[ãúŸ][ô‹ÀôŸ]
+úõÿX›]ôKúò[ô€W€X^€Z[ù]\»äJJBàŸ[ãôZ[W€[Z]úŸ]ò[YJ[ù
+Ÿ[ãúŸ][ô‹ÀôŸ]
+úõÿX›]ôKôZ[W€[Z]äJJBàŸ[ãú]ZY]Ÿ[òXõYúŸ]⁄X⁄ŸY
+õ€€
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ú]ZY]ô[òXõYäJJBàŸ[ãú]ZY]‹›\ùúŸ][YJŸ[ãó›[YJŸ[ãúŸ][ô‹ÀôŸ]
+ú]ZY]ú›\ùäJJBàŸ[ãú]ZY]Ÿ[ôúŸ][YJŸ[ãó›[YJŸ[ãúŸ][ô‹ÀôŸ]
+ú]ZY]ô[ôäJJBàŸ[ãòX›]ö]WŸ[òXõYúŸ]⁄X⁄ŸY
+õ€€
+Ÿ[ãúŸ][ô‹ÀôŸ]
+òX›]ö]Kô[òXõYäJJBàŸ[ãòX›]ö]Wÿ⁄]úŸ]⁄X⁄ŸY
+õ€€
+Ÿ[ãúŸ][ô‹ÀôŸ]
+òX›]ö]Kö[ò€YW⁄[óÿ⁄]äJJBàŸ[ãòX›]ö]W›]\ÀúŸ]⁄X⁄ŸY
+õ€€
+Ÿ[ãúŸ][ô‹ÀôŸ]
+òX›]ö]Kú⁄\ôW›⁄[ô›◊›]\»äJJBàŸ[ãòX›]ö]W‹ÿ[\KúŸ]ò[YJ[ù
+Ÿ[ãúŸ][ô‹ÀôŸ]
+òX›]ö]Kúÿ[\W‹ŸX€€ô»äJJBàŸ[ãòX›]ö]WŸÿ[YWŸ]X›[€ãúŸ]⁄X⁄ŸY
+àõ€€
+Ÿ[ãúŸ][ô‹ÀôŸ]
+òX›]ö]Kôÿ[YWŸ]X›[€óŸ[òXõYãùYJJBà
+BàŸ[ãòX›]ö]WŸÿ[YWÿ⁄]úŸ]⁄X⁄ŸY
+àõ€€
+Ÿ[ãúŸ][ô‹ÀôŸ]
+òX›]ö]Kôÿ[YWÿ⁄]Ÿ[òXõYãùYJJBà
+BàŸ[ãòX›]ö]WŸÿ[YWÿ€€€›€ãúŸ]ò[YJà[ù
+Ÿ[ãúŸ][ô‹ÀôŸ]
+òX›]ö]Kôÿ[YWÿ⁄]ÿ€€€›€ó€Z[ù]\»ãN
+JBà
+BàŸ[ãòX›]ö]W€ÿúŸ\ùò][€ãúŸ]⁄X⁄ŸY
+õ€€
+Ÿ[ãúŸ][ô‹ÀôŸ]
+òX›]ö]KõÿúŸ\ùò][€óŸ[òXõYãò[ŸJJJBàŸ[ãòX›]ö]Wÿ[›ŸYÿ\ÀúŸ]^
+›äŸ[ãúŸ][ô‹ÀôŸ]
+òX›]ö]Kò[›ŸYÿ\»ãàäJJBàŸ[ãòX›]ö]W€ÿúŸ\ùò][€ó⁄[ù\ùò[úŸ]ò[YJà[ù
+Ÿ[ãúŸ][ô‹ÀôŸ]
+òX›]ö]KõÿúŸ\ùò][€ó⁄[ù\ùò[‹ŸX€€ô»ãÃ
+JBà
+BàŸ[ãòX›]ö]W‹ô][ù[€ãúŸ]ò[YJ[ù
+Ÿ[ãúŸ][ô‹ÀôŸ]
+òX›]ö]Kúô][ù[€ó€Z[ù]\»äJJBàŸ[ãòX›]ö]WŸ^€YY›\õ\ÀúŸ]Z[ï^
+Ÿ[ãúŸ][ô‹ÀôŸ]
+òX›]ö]Kô^€YY›\õ\»äJBàŸ[ãòX›]ö]WŸ^€YYÿ\ÀúŸ]^
+Ÿ[ãúŸ][ô‹ÀôŸ]
+òX›]ö]Kô^€YYÿ\»äJBàŸ[ãù◊Ÿ[òXõYúŸ]⁄X⁄ŸY
+õ€€
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ùÀô[òXõYäJJBàŸ[ãù◊‹õÿX›]ôKúŸ]⁄X⁄ŸY
+õ€€
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ùÀúõÿX›]ôW€€õHäJJBàòX⁄Ÿ[ô⁄[ô^HŸ[ãù◊ÿòX⁄Ÿ[ôôö[ô]JŸ[ãúŸ][ô‹ÀôŸ]
+ùÀòòX⁄Ÿ[ôäJBàŸ[ãù◊ÿòX⁄Ÿ[ôúŸ]›\úô[ù[ô^
+X^
+òX⁄Ÿ[ô⁄[ô^
+JBàŸ[ãù◊‹ò]KúŸ]ò[YJ[ù
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ùÀúò]HäJJBàŸ[ãù◊›õ€[YKúŸ]ò[YJõÿ]
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ùÀùõ€[YHäJJBàŸ[ãù◊›õ⁄XŸKúŸ]^
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ùÀùõ⁄XŸHäJBàŸ[ãù◊›õﬁ‹Wÿ]]◊‹›\ùúŸ]⁄X⁄ŸY
+õ€€
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ùÀùõﬁ‹Wÿ]]◊‹›\ùäJJBàŸ[ãù◊›õﬁ‹W‹]€ãúŸ]^
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ùÀùõﬁ‹W‹]€àäJBàŸ[ãù◊›õﬁ‹W›\õúŸ]^
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ùÀùõﬁ‹W›\õäJBàŸ[ãù◊›õﬁ‹Wÿ€€ùõ€úŸ]Z[ï^
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ùÀùõﬁ‹Wÿ€€ùõ€äJBàŸ[ãú]Ÿ[òXõYúŸ]⁄X⁄ŸY
+õ€€
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ô\⁄›‹‹]ô[òXõYãùYJJJBàŸ[ãú]›ÿ[ô\ãúŸ]⁄X⁄ŸY
+õ€€
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ô\⁄›‹‹]ùÿ[ô\óŸ[òXõYãùYJJJBàŸ[ãú]ÿZWŸ[[›[€ãúŸ]⁄X⁄ŸY
+õ€€
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ô\⁄›‹‹]òZWŸ[[›[€óÿ€€ùõ€ãùYJJJBàŸ[ãú]‹⁄^ôKúŸ]ò[YJ[ù
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ô\⁄›‹‹]ú⁄^ôHãçÃ
+JJBàŸ[ãú]ÿ[ö[X][€ó‹‹YYúŸ]ò[YJà[ù
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ô\⁄›‹‹]ò[ö[X][€ó‹‹YY‹\òŸ[ùãL
+JBà
+BàŸ[ãú]€[›[€ó⁄[ù[ú⁄]KúŸ]ò[YJà[ù
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ô\⁄›‹‹]õ[›[€ó⁄[ù[ú⁄]W‹\òŸ[ùãL
+JBà
+BàŸ[ãú]›ÿ[◊‹‹YYúŸ]ò[YJ[ù
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ô\⁄›‹‹]ùÿ[◊‹‹YY‹^[»ãJJJBàŸ[ãú]›ÿ[ô\ó‹]\ŸKúŸ]ò[YJ[ù
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ô\⁄›‹‹]ùÿ[ô\ó‹]\ŸW‹ŸX€€ô»ã
+JJBàŸ[ãú]⁄YWÿX›[€ó⁄[ù\ùò[úŸ]ò[YJà[ù
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ô\⁄›‹‹]öYWÿX›[€ó⁄[ù\ùò[‹ŸX€€ô»ãÃ JBà
+Bàõ‹àX›[€ã€€ùõ€[àŸ[ãú]⁄€YWÿ[ö[X][€ó›ŸZY⁄Àö][\ 
+NÇà€€ùõ€úŸ]ò[YJà[ù
+Ÿ[ãúŸ][ô‹ÀôŸ]
+àô\⁄›‹‹]ö€YWÿ[ö[X][€ó›ŸZY⁄ÀûÿX›[€üHã
+JBà
+BàŸ[ãú]‹€Y\ﬁûûãúŸ]⁄X⁄ŸY
+õ€€
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ô\⁄›‹‹]ú€Y\ﬁûûóŸ[òXõYãùYJJJBàŸ[ãú]⁄ôX[›\◊€Z[ù]\ÀúŸ]ò[YJ[ù
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ô\⁄›‹‹]öôX[›\◊€Z[ù]\»ãJJJBàŸ[ãù[YKúŸ]›\úô[ù[ô^
+X^
+Ÿ[ãù[YKôö[ô]JŸ[ãúŸ][ô‹ÀôŸ]
+ôŸ[ô\ò[ù[YHäJJJBàŸ[ãôõ€ù‹⁄^ôKúŸ]ò[YJ[ù
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ôŸ[ô\ò[ôõ€ù‹⁄^ôHäJJBàŸ[ãò⁄]ÿòX⁄Ÿ‹õ›[ôŸ[òXõYúŸ]⁄X⁄ŸY
+õ€€
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ò⁄]òòX⁄Ÿ‹õ›[ôŸ[òXõYãùYJJJBàŸ[ãó‹ôYúô\⁄ÿ⁄]ÿòX⁄Ÿ‹õ›[ô 
+BàŸ[X›YÿòX⁄Ÿ‹õ›[ôHŸ[ãúŸ][ô‹ÀôŸ]
+ò⁄]òòX⁄Ÿ‹õ›[ô⁄[XYŸHãû^KZ€YKú›ô»äBàŸ[ãò⁄]ÿòX⁄Ÿ‹õ›[ôúŸ]›\úô[ù[ô^
+X^
+Ÿ[ãò⁄]ÿòX⁄Ÿ‹õ›[ôôö[ô]JŸ[X›YÿòX⁄Ÿ‹õ›[ô
+JJBàŸ[ãò⁄]ÿòX⁄Ÿ‹õ›[ô€‹X⁄]KúŸ]ò[YJ[ù
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ò⁄]òòX⁄Ÿ‹õ›[ô€‹X⁄]Hãç
+JJBàŸ[ãò€‹ŸW›◊›ò^KúŸ]⁄X⁄ŸY
+õ€€
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ôŸ[ô\ò[ò€‹ŸW›◊›ò^HäJJBàŸ[ãò]]‹›\ùúŸ]⁄X⁄ŸY
+õ€€
+Ÿ[ãúŸ][ô‹ÀôŸ]
+ôŸ[ô\ò[ò]]‹›\ùäJJBÇàYàÿ]ôJŸ[äHOàõ€ôNÇàYàõ›Ÿ[ãòò\ŸW›\õù^
+
+Kú›ö\
+
+Kú›\ù›⁄]
+
+öŒãÀ»ãöãÀ»äJNÇàSY\‹ÿYŸPõﬁùÿ\õö[ô Ÿ[ã∫*+yk¶∫c+˙*©ãêTHò\ŸHTì9o·zh"9.ÈHŒãÀ»9¢%àãÀ»:e¢˙h+x‡ àäBàô]\õÇà[Ÿ[⁄YHŸ[ãúŸ[X›Y€[Ÿ[⁄Y
+
+BàYàõ›[Ÿ[⁄YÇàSY\‹ÿYŸPõﬁùÿ\õö[ô Ÿ[ã∫*+yk¶∫c+˙*©ãπ™(yg¢˘d#yÈÏ9.#z Ôy..πÍn∏‡ àäBàô]\õÇàYàŸ[ãúò[ô€W€Z[ãùò[YJ
+HàŸ[ãúò[ô€W€X^ùò[YJ
+NÇàSY\‹ÿYŸPõﬁùÿ\õö[ô Ÿ[ã∫*+yk¶∫c+˙*©ã∫f™9™g˙*"π†k˘ß 9ÁÎze§˙f•9.#z Ôyi)˘•Ø9ß :em˙e§˙f•8‡ àäBàô]\õÇàûNÇàõ›öY\ó⁄YHŸ[ãò›\úô[ù‹õ›öY\ó⁄Y
+
+BàYàŸ[ãò\W⁄Ÿ^Kù^
+
+Kú›ö\
+
+NÇàŸ]ÿ\W⁄Ÿ^JŸ[ãò\W⁄Ÿ^Kù^
+
+Kõ›öY\ó⁄Y
+BàŸ[ãò\W⁄Ÿ^Kò€X\ä
+Bàò[Y\»H¬àò\Kúõ›öY\àéàõ›öY\ó⁄Yàò\Kòò\ŸW›\õéàŸ[ãòò\ŸW›\õù^
+
+Kú›ö\
+
+Kàò\Kõ[Ÿ[éà[Ÿ[⁄Yààò\KúõŸö[\Àû‹õ›öY\ó⁄YKòò\ŸW›\õéàŸ[ãòò\ŸW›\õù^
+
+Kú›ö\
+
+Kààò\KúõŸö[\Àû‹õ›öY\ó⁄YKõ[Ÿ[éà[Ÿ[⁄Yàò\Kù[\\ò]\ôHéàŸ[ãù[\\ò]\ôKùò[YJ
+Kàò\KõX^›⁄Ÿ[ú»éàŸ[ãõX^›⁄Ÿ[úÀùò[YJ
+Kàò\Kù[Y[›]éàŸ[ãù[Y[›]ùò[YJ
+Kàú\ú€€òKõò[YHéàŸ[ãòZW€ò[YKù^
+
+Kú›ö\
+
+H‹àêRH9/&y/-ãàú\ú€€òKù\Ÿ\ó€ò[YHéàŸ[ãù\Ÿ\ó€ò[YKù^
+
+Kú›ö\
+
+Kàú\ú€€òKõ[ô›XYŸHéàŸ[ãõ[ô›XYŸKù^
+
+Kú›ö\
+
+H‹àπÓ`zjÂ9.+y•°»ãàú\ú€€òKúﬁ\›[W‹õ€\éàŸ[ãúﬁ\›[W‹õ€\ù‘Z[ï^
+
+Kú›ö\
+
+Kàú\ú€€òKúõÿX›]ôW‹õ€\éàŸ[ãúõÿX›]ôW‹õ€\ù‘Z[ï^
+
+Kú›ö\
+
+KàúõÿX›]ôKô[òXõYéàŸ[ãúõÿX›]ôWŸ[òXõYö\–⁄X⁄ŸY
+
+KàúõÿX›]ôKöYWŸ[òXõYéàŸ[ãöYWŸ[òXõYö\–⁄X⁄ŸY
+
+KàúõÿX›]ôKöYW€Z[ù]\»éàŸ[ãöYW€Z[ù]\Àùò[YJ
+KàúõÿX›]ôKú›\ù\Ÿ[òXõYéàŸ[ãú›\ù\Ÿ[òXõYö\–⁄X⁄ŸY
+
+KàúõÿX›]ôKú›\ù\ÿ€€€›€ó€Z[ù]\»éàŸ[ãú›\ù\ÿ€€€›€ãùò[YJ
+KàúõÿX›]ôKúò[ô€WŸ[òXõYéàŸ[ãúò[ô€WŸ[òXõYö\–⁄X⁄ŸY
+
+KàúõÿX›]ôKúò[ô€W‹›\ùéàŸ[ãúò[ô€W‹›\ùù[YJ
+Kù‘›ö[ô íõ[HäKàúõÿX›]ôKúò[ô€WŸ[ôéàŸ[ãúò[ô€WŸ[ôù[YJ
+Kù‘›ö[ô íõ[HäKàúõÿX›]ôKúò[ô€W€Z[ó€Z[ù]\»éàŸ[ãúò[ô€W€Z[ãùò[YJ
+KàúõÿX›]ôKúò[ô€W€X^€Z[ù]\»éàŸ[ãúò[ô€W€X^ùò[YJ
+KàúõÿX›]ôKôZ[W€[Z]éàŸ[ãôZ[W€[Z]ùò[YJ
+Kàú]ZY]ô[òXõYéàŸ[ãú]ZY]Ÿ[òXõYö\–⁄X⁄ŸY
+
+Kàú]ZY]ú›\ùéàŸ[ãú]ZY]‹›\ùù[YJ
+Kù‘›ö[ô íõ[HäKàú]ZY]ô[ôéàŸ[ãú]ZY]Ÿ[ôù[YJ
+Kù‘›ö[ô íõ[HäKàòX›]ö]Kô[òXõYéàŸ[ãòX›]ö]WŸ[òXõYö\–⁄X⁄ŸY
+
+KàòX›]ö]Kö[ò€YW⁄[óÿ⁄]éàŸ[ãòX›]ö]Wÿ⁄]ö\–⁄X⁄ŸY
+
+KàòX›]ö]Kú⁄\ôW›⁄[ô›◊›]\»éàŸ[ãòX›]ö]W›]\Àö\–⁄X⁄ŸY
+
+KàòX›]ö]Kúÿ[\W‹ŸX€€ô»éàŸ[ãòX›]ö]W‹ÿ[\Kùò[YJ
+KàòX›]ö]Kôÿ[YWŸ]X›[€óŸ[òXõYéàŸ[ãòX›]ö]WŸÿ[YWŸ]X›[€ãö\–⁄X⁄ŸY
+
+KàòX›]ö]Kôÿ[YWÿ⁄]Ÿ[òXõYéàŸ[ãòX›]ö]WŸÿ[YWÿ⁄]ö\–⁄X⁄ŸY
+
+KàòX›]ö]Kôÿ[YWÿ⁄]ÿ€€€›€ó€Z[ù]\»éàŸ[ãòX›]ö]WŸÿ[YWÿ€€€›€ãùò[YJ
+KàòX›]ö]KõÿúŸ\ùò][€óŸ[òXõYéàŸ[ãòX›]ö]W€ÿúŸ\ùò][€ãö\–⁄X⁄ŸY
+
+KàòX›]ö]Kò[›ŸYÿ\»éàŸ[ãòX›]ö]Wÿ[›ŸYÿ\Àù^
+
+Kú›ö\
+
+KàòX›]ö]KõÿúŸ\ùò][€ó⁄[ù\ùò[‹ŸX€€ô»éàŸ[ãòX›]ö]W€ÿúŸ\ùò][€ó⁄[ù\ùò[ùò[YJ
+KàòX›]ö]Kúô][ù[€ó€Z[ù]\»éàŸ[ãòX›]ö]W‹ô][ù[€ãùò[YJ
+KàòX›]ö]Kô^€YY›\õ\»éàŸ[ãòX›]ö]WŸ^€YY›\õ\Àù‘Z[ï^
+
+Kú›ö\
+
+KàòX›]ö]Kô^€YYÿ\»éàŸ[ãòX›]ö]WŸ^€YYÿ\Àù^
+
+Kú›ö\
+
+KàùÀô[òXõYéàŸ[ãù◊Ÿ[òXõYö\–⁄X⁄ŸY
+
+KàùÀúõÿX›]ôW€€õHéàŸ[ãù◊‹õÿX›]ôKö\–⁄X⁄ŸY
+
+KàùÀòòX⁄Ÿ[ôéàŸ[ãù◊ÿòX⁄Ÿ[ôò›\úô[ù]J
+KàùÀúò]HéàŸ[ãù◊‹ò]Kùò[YJ
+KàùÀùõ€[YHéàŸ[ãù◊›õ€[YKùò[YJ
+KàùÀùõ⁄XŸHéàŸ[ãù◊›õ⁄XŸKù^
+
+Kú›ö\
+
+KàùÀùõﬁ‹Wÿ]]◊‹›\ùéàŸ[ãù◊›õﬁ‹Wÿ]]◊‹›\ùö\–⁄X⁄ŸY
+
+KàùÀùõﬁ‹W‹]€àéàŸ[ãù◊›õﬁ‹W‹]€ãù^
+
+Kú›ö\
+
+KàùÀùõﬁ‹W›\õéàŸ[ãù◊›õﬁ‹W›\õù^
+
+Kú›ö\
+
+KàùÀùõﬁ‹Wÿ€€ùõ€éàŸ[ãù◊›õﬁ‹Wÿ€€ùõ€ù‘Z[ï^
+
+Kú›ö\
+
+Kàô\⁄›‹‹]ô[òXõYéàŸ[ãú]Ÿ[òXõYö\–⁄X⁄ŸY
+
+Kàô\⁄›‹‹]ùÿ[ô\óŸ[òXõYéàŸ[ãú]›ÿ[ô\ãö\–⁄X⁄ŸY
+
+Kàô\⁄›‹‹]òZWŸ[[›[€óÿ€€ùõ€éàŸ[ãú]ÿZWŸ[[›[€ãö\–⁄X⁄ŸY
+
+Kàô\⁄›‹‹]ú⁄^ôHéàŸ[ãú]‹⁄^ôKùò[YJ
+Kàô\⁄›‹‹]ò[ö[X][€ó‹‹YY‹\òŸ[ùéàŸ[ãú]ÿ[ö[X][€ó‹‹YYùò[YJ
+Kàô\⁄›‹‹]õ[›[€ó⁄[ù[ú⁄]W‹\òŸ[ùéàŸ[ãú]€[›[€ó⁄[ù[ú⁄]Kùò[YJ
+Kàô\⁄›‹‹]ùÿ[◊‹‹YY‹^[»éàŸ[ãú]›ÿ[◊‹‹YYùò[YJ
+Kàô\⁄›‹‹]ùÿ[ô\ó‹]\ŸW‹ŸX€€ô»éàŸ[ãú]›ÿ[ô\ó‹]\ŸKùò[YJ
+Kàô\⁄›‹‹]öYWÿX›[€ó⁄[ù\ùò[‹ŸX€€ô»éàŸ[ãú]⁄YWÿX›[€ó⁄[ù\ùò[ùò[YJ
+Kàô\⁄›‹‹]ú€Y\ﬁûûóŸ[òXõYéàŸ[ãú]‹€Y\ﬁûûãö\–⁄X⁄ŸY
+
+Kàô\⁄›‹‹]öôX[›\◊€Z[ù]\»éàŸ[ãú]⁄ôX[›\◊€Z[ù]\Àùò[YJ
+KàôŸ[ô\ò[ù[YHéàŸ[ãù[YKò›\úô[ù]J
+KàôŸ[ô\ò[ôõ€ù‹⁄^ôHéàŸ[ãôõ€ù‹⁄^ôKùò[YJ
+Kàò⁄]òòX⁄Ÿ‹õ›[ôŸ[òXõYéàŸ[ãò⁄]ÿòX⁄Ÿ‹õ›[ôŸ[òXõYö\–⁄X⁄ŸY
+
+Kàò⁄]òòX⁄Ÿ‹õ›[ô⁄[XYŸHéàŸ[ãò⁄]ÿòX⁄Ÿ‹õ›[ôò›\úô[ù]J
+H‹àû^KZ€YKú›ô»ãàò⁄]òòX⁄Ÿ‹õ›[ô€‹X⁄]HéàŸ[ãò⁄]ÿòX⁄Ÿ‹õ›[ô€‹X⁄]Kùò[YJ
+KàôŸ[ô\ò[ò€‹ŸW›◊›ò^HéàŸ[ãò€‹ŸW›◊›ò^Kö\–⁄X⁄ŸY
+
+KàôŸ[ô\ò[ò]]‹›\ùéàŸ[ãò]]‹›\ùö\–⁄X⁄ŸY
+
+KàBàõ‹àX›[€ã€€ùõ€[àŸ[ãú]⁄€YWÿ[ö[X][€ó›ŸZY⁄Àö][\ 
+NÇàò[Y\÷Ÿàô\⁄›‹‹]ö€YWÿ[ö[X][€ó›ŸZY⁄ÀûÿX›[€üHóHH€€ùõ€ùò[YJ
+Bàõ‹àŸ^Kò[YH[àò[Y\Àö][\ 
+NÇàŸ[ãúŸ][ô‹ÀúŸ]
+Ÿ^Kò[YKÿ]ôOQò[ŸJBàŸ[ãúŸ][ô‹Àúÿ]ôJ
+BàŸ]ÿ]]‹›\ù
+Ÿ[ãò]]‹›\ùö\–⁄X⁄ŸY
+
+JBàŸ[ãöŸ^W‹›]\ÀúŸ]^
+X\⁄ŸY⁄Ÿ^Jõ›öY\ó⁄Y
+JBàŸ[ãúÿ]ôYô[Z]
+
+BàSY\‹ÿYŸPõﬁö[ôõ‹õX][€äŸ[ã∫*+yk¶àã∫*+yk¶πmÏπk¢yaj9a,πkf8‡ àäBà^Ÿ\
+‹ôY[ùX[\úõ‹ã‘—\úõ‹äH\»^ŒÇàSY\‹ÿYŸPõﬁò‹ö]Xÿ[
+Ÿ[ãπ·(y¨Âya,πkfã›ä^ JBÇàYàŸ]€[Ÿ[‹Ÿ[X›[€äŸ[ã[Ÿ[⁄Yà›äHOàõ€ôNÇàààî⁄›»Hÿ]ôY[Ÿ[⁄]›]\ÿÿ\ô[ô»€€\]XõH›\›€H[Ÿ[QÀàààÇà[Ÿ[⁄YH[Ÿ[⁄Yú›ö\
+
+Bà[ô^HŸ[ãõ[Ÿ[ôö[ô]J[Ÿ[⁄Y
+BàYà[ô^èHÇàŸ[ãõ[Ÿ[úŸ]›\úô[ù[ô^
+[ô^
+Bà[ŸNÇàŸ[ãõ[Ÿ[úŸ]›\úô[ù[ô^
+LJBàŸ[ãõ[Ÿ[úŸ]Y]^
+[Ÿ[⁄Y
+BÇàYàŸ]‹õ›öY\ó‹Ÿ[X›[€äŸ[ãõ›öY\ó⁄Yà›äHOàõ€ôNÇà[ô^HŸ[ãúõ›öY\ãôö[ô]Jõ›öY\ó⁄Y
+BàYà[ô^Çàô]\õÇàŸ[ãúõ›öY\ãòõÿ⁄‘⁄Y€ò[ ùYJBàŸ[ãúõ›öY\ãúŸ]›\úô[ù[ô^
+[ô^
+BàŸ[ãúõ›öY\ãòõÿ⁄‘⁄Y€ò[ ò[ŸJBàŸ[ãó€ÿY‹õ›öY\ó‹õŸö[Jõ›öY\ó⁄Y
+BÇàYàŸ[X›Y€[Ÿ[⁄Y
+Ÿ[äHOà›éÇàààîô]\õàHTHY[ùYöY\àò]\à[àHúöY[ôHõ‹Y›€àXô[àààÇàYàŸ[ãõ[Ÿ[ò›\úô[ù[ô^
+
+HèHÇàô]\õà›äŸ[ãõ[Ÿ[ò›\úô[ù]J
+H‹ààäKú›ö\
+
+Bàô]\õàŸ[ãõ[Ÿ[ò›\úô[ù^
+
+Kú›ö\
+
+BÇàYàY€ÿúŸ\ùò][€ó›\ôŸ]
+Ÿ[ã\Xÿ][€éà›äHOàõ€ôNÇà\ôŸ]H\Xÿ][€ãú›ö\
+
+BàYàõ›\ôŸ]Çàô]\õÇà^\›[ô»H‹\ùú›ö\
+
+Hõ‹à\ù[àŸ[ãòX›]ö]Wÿ[›ŸYÿ\Àù^
+
+Kúô\XŸJªÔ#ããäKú‹]
+ãäHYà\ùú›ö\
+
+WBàYà\ôŸ]òÿ\ŸYõ€
+
+Hõ›[à‹\ùòÿ\ŸYõ€
+
+Hõ‹à\ù[à^\›[ôﬂNÇà^\›[ôÀò\[ô
+\ôŸ]
+BàŸ[ãòX›]ö]Wÿ[›ŸYÿ\ÀúŸ]^
+ããöõ⁄[ä^\›[ô JBàŸ[ãòX›]ö]WŸ[òXõYúŸ]⁄X⁄ŸY
+ùYJBàŸ[ãòX›]ö]W€ÿúŸ\ùò][€ãúŸ]⁄X⁄ŸY
+ùYJBàŸ[ãòX›]ö]W‹›]\ÀúŸ]^
+àπmÏ∫`"y¢ÍH›\ôŸ]{Ô&˙+Ì˘£"x†'9`™9kf9aj:`Í:+ØπÔk∏†'yo 9i‚˙)‡πkÁ¯‡ àäBÇàYàŸ]ÿX›]ö]W‹›]\ Ÿ[ãY\‹ÿYŸNà›äHOàõ€ôNÇàŸ[ãòX›]ö]W‹›]\ÀúŸ]^
+Y\‹ÿYŸJB
